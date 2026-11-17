@@ -1,0 +1,32 @@
+# Готовый образ:  docker compose up -d          -> http://localhost:8080
+# С демо-PostgreSQL (исходная autodb и пустая autodb_masked):
+#                 docker compose --profile demo up -d
+services:
+  stand:
+    image: ghcr.io/weeest18/demostration_mask:latest
+    # для локальной сборки вместо скачивания: docker compose up -d --build
+    build: .
+    ports:
+      - "${STAND_PORT:-8080}:8080"
+    # СУБД на этом же компьютере доступна из контейнера как host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./docker/connections.json:/app/connections.json:ro
+    restart: unless-stopped
+
+  postgres:
+    profiles: ["demo"]
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-postgres}
+      POSTGRES_DB: autodb
+    volumes:
+      - ./docker/init-masked-db.sql:/docker-entrypoint-initdb.d/10-masked.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    restart: unless-stopped
+
+volumes:
+  pgdata:

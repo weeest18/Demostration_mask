@@ -11,7 +11,38 @@
 3. **Диагностирует качество маскирования** по всем таблицам: доля неизменённых значений, частичное
    маскирование, потеря формата, коллизии, остатки ПДн в свободном тексте, пропавшие строки.
 
-## Запуск
+## Запуск в Docker (готовый образ, собирать не нужно)
+
+Образ собирается автоматически GitHub Actions при каждом push и публикуется в GitHub Container Registry
+(`linux/amd64` и `linux/arm64`, все шесть драйверов СУБД уже внутри):
+
+```bash
+docker run -d --name garda-stand -p 8080:8080 --add-host host.docker.internal:host-gateway \
+  ghcr.io/weeest18/demostration_mask:latest
+# открыть http://localhost:8080
+```
+
+Или через compose (из корня репозитория):
+
+```bash
+docker compose up -d                    # только сервис
+docker compose --profile demo up -d     # сервис + демо-PostgreSQL (базы autodb и autodb_masked)
+```
+
+В режиме `demo` в списке «Готовое подключение» уже есть «Демо PostgreSQL: исходная / замаскированная»:
+выберите исходную на странице генерации и нажмите «Сгенерировать БД». Порты меняются переменными
+`STAND_PORT` и `PG_PORT`, пароль демо-БД — `PG_PASSWORD` (тогда поправьте его и в `docker/connections.json`).
+
+- **СУБД на том же компьютере**: в контейнере `localhost` — это сам контейнер, указывайте хост
+  `host.docker.internal` (СУБД должна принимать подключения не только с 127.0.0.1).
+- **Свои подключения**: смонтируйте файл в `/app/connections.json` (в compose — `docker/connections.json`).
+- **Без доступа к ghcr.io**: архив образа загружается командой `docker load -i garda-stand-image-amd64.tar.gz`.
+- **Если пакет закрыт**: по умолчанию пакет в GHCR приватный, как и репозиторий — выполните
+  `docker login ghcr.io` (логин GitHub и токен с правом `read:packages`) или откройте пакет в настройках
+  GitHub (Packages → demostration_mask → Package settings → Change visibility).
+- Собрать самостоятельно: `docker build -t garda-stand .` или `docker compose up -d --build`.
+
+## Запуск без Docker
 
 ```bash
 pip install -r requirements.txt     # достаточно драйверов тех СУБД, с которыми работаете
