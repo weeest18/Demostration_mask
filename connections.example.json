@@ -1,0 +1,12 @@
+{
+  "presets": [
+    {"name": "PG исходная",       "dialect": "postgresql", "host": "localhost", "port": 5432, "database": "autodb",        "schema": "auto", "user": "postgres", "password": ""},
+    {"name": "PG замаскированная", "dialect": "postgresql", "host": "localhost", "port": 5432, "database": "autodb_masked", "schema": "auto", "user": "postgres", "password": ""},
+    {"name": "Oracle",            "dialect": "oracle",     "host": "localhost", "port": 1521, "database": "FREEPDB1",      "schema": "",     "user": "auto",     "password": ""},
+    {"name": "MS SQL",            "dialect": "mssql",      "host": "localhost", "port": 1433, "database": "autodb",        "schema": "auto", "user": "sa",       "password": ""},
+    {"name": "MySQL",             "dialect": "mysql",      "host": "localhost", "port": 3306, "database": "autodb",        "user": "root",     "password": ""},
+    {"name": "ClickHouse",        "dialect": "clickhouse", "host": "localhost", "port": 8123, "database": "autodb",        "user": "default",  "password": ""},
+    {"name": "Greenplum",         "dialect": "greenplum",  "host": "localhost", "port": 5432, "database": "autodb",        "schema": "auto", "user": "gpadmin",  "password": ""}
+  ],
+  "viewer": {"a": "PG исходная", "b": "PG замаскированная"}
+}

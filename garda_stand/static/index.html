@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Стенд маскирования ПДн</title>
+<style>
+:root{
+  --ink:#17202a; --ink2:#44505e; --muted:#6b7683; --paper:#edf0f3; --panel:#fff; --line:#d5dbe2; --line2:#e6eaef;
+  --rail:#18232f; --rail-ink:#b9c5d1; --rail-hi:#fff;
+  --raw:#b42318; --raw-soft:#fdeceb; --safe:#0b7a6f; --safe-soft:#e0f3f0; --steel:#3b5168; --steel-soft:#e7edf3;
+  --warn:#9a5b00; --warn-soft:#fff3d6; --same:#f3f4f6; --chg:#eef6ff; --keep:#ffd5cf; --keep-ink:#8a1c12;
+  --accent:#3b5168; --on-accent:#fff;
+  --sans:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"Cascadia Mono","SFMono-Regular",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{--ink:#e7ecf1; --ink2:#b4bfcb; --muted:#8996a3; --paper:#0f161d; --panel:#17202a; --line:#2a3744; --line2:#222d38;
+    --rail:#0b1218; --raw:#ff8a7d; --raw-soft:#3a1c19; --safe:#4fd1c0; --safe-soft:#0f2f2b; --steel:#8fb0cf; --steel-soft:#1d2a38;
+    --warn:#f2b650; --warn-soft:#352a12; --same:#1b242e; --chg:#15253a; --keep:#5a2620; --keep-ink:#ffd2cc; --accent:#8fb0cf; --on-accent:#0b1218}
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1{font-size:21px;margin:0 0 4px;font-weight:650;letter-spacing:-.01em}
+h2{font-size:15px;margin:0;font-weight:650}
+h3{font-size:13px;margin:14px 0 8px;font-weight:650;color:var(--ink2)}
+.muted{color:var(--muted)} .grow{flex:1;min-width:0} .nw{white-space:nowrap} .small{font-size:12.5px}
+
+.top{display:flex;align-items:center;gap:16px;min-height:56px;padding:6px 18px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand b{font-size:16.5px;letter-spacing:-.01em} .brand small{display:block;color:var(--muted);font-size:12px}
+.conns{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.cbadge{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:9px;padding:4px 10px;font-size:12.5px;background:var(--paper);cursor:pointer}
+.cbadge .dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.cbadge.a .dot{background:var(--raw)} .cbadge.b .dot{background:var(--safe)} .cbadge.off .dot{background:transparent;border:2px solid var(--muted)}
+.cbadge b{font-weight:600}
+.shell{display:grid;grid-template-columns:220px 1fr;height:calc(100% - 57px)}
+nav{background:var(--rail);padding:10px 0;overflow:auto}
+nav h4{margin:14px 18px 4px;font-size:11.5px;font-weight:600;color:#7b8a99;text-transform:uppercase;letter-spacing:.04em}
+nav a{display:block;padding:8px 18px 8px 15px;color:var(--rail-ink);text-decoration:none;border-left:3px solid transparent;cursor:pointer}
+nav a:hover{color:var(--rail-hi);background:rgba(255,255,255,.05)}
+nav a.on{color:var(--rail-hi);border-left-color:#7fb3ff;background:rgba(255,255,255,.08)}
+nav a small{display:block;color:#7b8a99;font-size:11.5px}
+main{overflow:auto;padding:20px 24px 48px}
+.lead{color:var(--ink2);margin:0 0 16px;max-width:90ch}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:9px;margin-bottom:16px}
+.panel>.hd{padding:11px 14px;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pad{padding:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}
+.form{display:grid;grid-template-columns:150px 1fr;gap:8px 12px;align-items:center}
+.form label{color:var(--ink2);font-size:13px}
+.form .full{grid-column:1/-1}
+.inl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.check{display:flex;gap:8px;align-items:flex-start;margin:6px 0;cursor:pointer}
+.check input{margin-top:3px}
+.check small{display:block;color:var(--muted)}
+input,select{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px 10px;min-width:0}
+input[type=number]{width:110px} input.w{width:100%}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px 13px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--muted)} .btn[disabled]{opacity:.45;cursor:default}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.danger{border-color:var(--raw);color:var(--raw)}
+.btn.sm{padding:3px 9px;font-size:12.5px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.chip{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;background:var(--steel-soft);color:var(--steel);white-space:nowrap}
+.chip.raw{background:var(--raw-soft);color:var(--raw)} .chip.safe{background:var(--safe-soft);color:var(--safe)} .chip.warn{background:var(--warn-soft);color:var(--warn)}
+.msg{border-radius:8px;padding:9px 13px;margin:10px 0;border:1px solid var(--line);background:var(--steel-soft)}
+.msg.err{border-color:var(--raw);background:var(--raw-soft)} .msg.ok{border-color:var(--safe);background:var(--safe-soft)}
+.empty,.loading{padding:22px 14px;color:var(--muted)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}} @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px 14px}
+.stat b{display:block;font-size:23px;font-weight:650;letter-spacing:-.02em}
+.stat span{color:var(--muted);font-size:12.5px}
+.stat.raw b{color:var(--raw)} .stat.warn b{color:var(--warn)} .stat.safe b{color:var(--safe)}
+.bar{height:10px;border-radius:6px;background:var(--line2);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
+.log{font:12px/1.5 var(--mono);background:var(--paper);border:1px solid var(--line2);border-radius:7px;padding:8px 10px;max-height:260px;overflow:auto;white-space:pre-wrap}
+
+.tw{overflow:auto;max-width:100%;max-height:calc(100vh - 250px);border-top:1px solid var(--line2)}
+table.dt{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+.dt th{position:sticky;top:0;z-index:1;background:var(--panel);text-align:left;font-weight:600;color:var(--ink2);padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:bottom}
+.dt td{padding:5px 10px;border-bottom:1px solid var(--line2);vertical-align:top;max-width:360px}
+.dt th:first-child,.dt td:first-child{position:sticky;left:0;background:var(--panel);z-index:1}
+.dt th:first-child{z-index:2}
+.dt tr.click{cursor:pointer} .dt tr.click:hover td{filter:brightness(.97)}
+.dt .num{text-align:right}
+.mono{font-family:var(--mono);font-size:12.5px}
+.nil{color:var(--muted);font-style:italic}
+.dt th .cs{display:block;font-weight:400;font-size:11.5px;color:var(--muted)}
+.dt th.pii{box-shadow:inset 0 3px 0 var(--raw)}
+.cell{display:block;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wrapall .cell{white-space:normal;overflow:visible}
+.orig{display:block;color:var(--muted);font-size:11.5px;text-decoration:line-through;text-decoration-color:rgba(127,127,127,.5)}
+/* состояния ячеек */
+td.s-leak{background:var(--raw-soft);box-shadow:inset 3px 0 0 var(--raw)}
+td.s-part{background:var(--warn-soft);box-shadow:inset 3px 0 0 var(--warn)}
+td.s-ok{background:var(--safe-soft)}
+td.s-same{background:var(--same);color:var(--muted)}
+td.s-chg{background:var(--chg)}
+td.s-null{background:var(--warn-soft)}
+td.s-miss{background:repeating-linear-gradient(45deg,var(--panel),var(--panel) 6px,var(--line2) 6px,var(--line2) 12px)}
+mark.k{background:var(--keep);color:var(--keep-ink);border-radius:3px;padding:0 1px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12.5px;color:var(--ink2);align-items:center}
+.lg{display:inline-block;width:18px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px;border:1px solid var(--line)}
+.lg.leak{background:var(--raw-soft);box-shadow:inset 3px 0 0 var(--raw)} .lg.part{background:var(--warn-soft);box-shadow:inset 3px 0 0 var(--warn)}
+.lg.ok{background:var(--safe-soft)} .lg.same{background:var(--same)} .lg.chg{background:var(--chg)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:5px 11px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+
+.scrim{position:fixed;inset:0;background:rgba(8,14,20,.35);display:none;z-index:20}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(900px,100%);background:var(--paper);z-index:21;display:none;flex-direction:column;box-shadow:-8px 0 30px rgba(0,0,0,.25)}
+.drawer.open{display:flex} .scrim.open{display:block}
+.dhead{display:flex;align-items:flex-start;gap:12px;padding:14px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+.dbody{padding:16px 18px 30px;overflow:auto;flex:1}
+.x-close{margin-left:auto;border:0;background:transparent;font-size:24px;line-height:1;cursor:pointer;color:var(--muted);padding:2px 6px}
+table.cmp{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:13px}
+.cmp th,.cmp td{padding:6px 10px;border-bottom:1px solid var(--line2);text-align:left;vertical-align:top;word-break:break-word}
+.cmp th{background:var(--panel);color:var(--ink2);font-weight:600}
+.cmp td.f{color:var(--ink2);white-space:nowrap}
+.heat td.h{text-align:center;font-weight:600;cursor:pointer;min-width:90px}
+.sev{font-weight:600} .sev.crit{color:var(--raw)} .sev.warn{color:var(--warn)} .sev.ok{color:var(--safe)} .sev.info{color:var(--steel)}
+.plan{max-height:280px;overflow:auto}
+details summary{cursor:pointer;color:var(--ink2)}
+@media (max-width:820px){.shell{grid-template-columns:1fr} nav{display:flex;overflow:auto;padding:0} nav h4{display:none} nav a{border-left:0;border-bottom:3px solid transparent;white-space:nowrap} nav a.on{border-bottom-color:#7fb3ff} .grid2{grid-template-columns:1fr} .form{grid-template-columns:1fr} main{padding:14px 12px 40px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>Стенд маскирования ПДн</b><small>генерация БД · сравнение исходной и замаскированной · диагностика</small></div>
+  <div class="conns">
+    <div class="cbadge a off" id="badge-a" data-go="connect" title="Исходная БД"><span class="dot"></span><span><b>Исходная:</b> <span class="v">не подключена</span></span></div>
+    <div class="cbadge b off" id="badge-b" data-go="connect" title="Замаскированная БД"><span class="dot"></span><span><b>Замаскированная:</b> <span class="v">не подключена</span></span></div>
+  </div>
+</header>
+<div class="shell">
+  <nav id="nav">
+    <h4>Подготовка</h4>
+    <a data-go="generate">1. Генерация БД<small>СУБД, объём, широкие таблицы</small></a>
+    <h4>Проверка маскирования</h4>
+    <a data-go="connect">2. Подключения<small>исходная и замаскированная</small></a>
+    <a data-go="tables">3. Таблицы и сравнение<small>что не изменилось</small></a>
+    <a data-go="report">4. Диагностика<small>отчёт по всем ПДн</small></a>
+  </nav>
+  <main id="main"></main>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-modal="true" role="dialog"><div class="dhead"><div class="grow" id="dtitle"></div><button class="x-close" id="dclose" aria-label="Закрыть">×</button></div><div class="dbody" id="dbody"></div></aside>
+
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const fmt = n => n == null ? "—" : Number(n).toLocaleString("ru-RU");
+const fsize = b => b >= 1024 ** 3 ? (b / 1024 ** 3).toFixed(2) + " ГБ" : b >= 1024 ** 2 ? (b / 1024 ** 2).toFixed(1) + " МБ" : Math.max(1, Math.round(b / 1024)) + " КБ";
+const S = {dialects: [], presets: [], viewer: {}, page: "generate", job: null, gridMode: "hl", showOrig: false, onlyPii: false, wrap: false};
+const ls = {get(k, d) { try { const v = localStorage.getItem("gs." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+            set(k, v) { try { localStorage.setItem("gs." + k, JSON.stringify(v)); } catch {} }};
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)};
+  const r = await fetch("/api/" + path, opt);
+  let data = null;
+  try { data = await r.json(); } catch { throw new Error("Сервер вернул некорректный ответ (" + r.status + ")"); }
+  if (!r.ok) throw new Error(data && data.error || ("Ошибка " + r.status));
+  return data;
+}
+const msg = (el, text, kind = "") => { el.innerHTML = text ? `<div class="msg ${kind}">${text}</div>` : ""; };
+
+/* ---------------------------------------------------- форма подключения */
+function connForm(root, key, saved) {
+  saved = saved || ls.get("conn." + key, {}) || {};
+  const opts = S.dialects.map(d => `<option value="${d.id}">${esc(d.label)}${d.installed ? "" : " — нет драйвера"}</option>`).join("");
+  const pre = S.presets.length ? `<label>Готовое подключение</label><select data-f="preset"><option value="">— вручную —</option>${S.presets.map(p => `<option>${esc(p.name)}</option>`).join("")}</select>` : "";
+  root.innerHTML = `<div class="form">${pre}
+    <label>СУБД</label><select data-f="dialect">${opts}</select>
+    <label>Хост</label><input class="w" data-f="host" placeholder="localhost">
+    <label>Порт</label><input data-f="port" type="number" min="1" max="65535">
+    <label data-l="database">База данных</label><input class="w" data-f="database">
+    <label data-l="schema">Схема</label><input class="w" data-f="schema">
+    <label>Пользователь</label><input class="w" data-f="user" autocomplete="off">
+    <label>Пароль</label><input class="w" data-f="password" type="password" autocomplete="new-password">
+    <div class="full muted small" data-l="hint"></div></div>`;
+  const f = n => $(`[data-f=${n}]`, root);
+  const apply = (keepPort) => {
+    const d = S.dialects.find(x => x.id === f("dialect").value) || S.dialects[0];
+    $("[data-l=database]", root).textContent = d.db_label;
+    const sch = $("[data-l=schema]", root); sch.style.display = f("schema").style.display = d.schema ? "" : "none";
+    f("schema").placeholder = d.schema_hint || d.schema_default || "";
+    if (!keepPort) { f("port").value = d.port; if (!f("database").value) f("database").value = d.db_default; if (d.schema && !f("schema").value) f("schema").value = d.schema_default; }
+    const hints = {mysql: "Схема в MySQL = база данных; если её нет, она будет создана.",
+      clickhouse: "HTTP-интерфейс ClickHouse (8123, для HTTPS — 8443). База данных создаётся автоматически.",
+      oracle: "Подключение по service name (например FREEPDB1, ORCLPDB1). Таблицы создаются в схеме пользователя или в указанной схеме.",
+      greenplum: "Таблицы создаются с DISTRIBUTED BY (id). Внешние ключи Greenplum не поддерживает.",
+      mssql: "Схема создаётся, если её нет. Комментарии ПДн — расширенные свойства MS_Description.",
+      postgresql: "Схема создаётся, если её нет. Комментарии ПДн — COMMENT ON COLUMN."};
+    $("[data-l=hint]", root).textContent = (d.installed ? "" : `Драйвер не установлен: pip install ${d.pip}. `) + (hints[d.id] || "");
+  };
+  for (const k of ["dialect", "host", "port", "database", "schema", "user"]) if (saved[k] != null) f(k).value = saved[k];
+  if (!saved.dialect) f("dialect").value = "postgresql";
+  if (!saved.host) f("host").value = "localhost";
+  apply(!!saved.port);
+  f("dialect").addEventListener("change", () => { f("database").value = ""; f("schema").value = ""; apply(false); });
+  if (f("preset")) f("preset").addEventListener("change", () => {
+    const p = S.presets.find(x => x.name === f("preset").value); if (!p) return;
+    for (const k of ["dialect", "host", "port", "database", "schema", "user"]) f(k).value = p[k] ?? "";
+    f("password").value = ""; f("password").placeholder = p.has_password ? "из файла настроек" : ""; apply(true);
+  });
+  return () => {
+    const c = {}; for (const k of ["preset", "dialect", "host", "port", "database", "schema", "user", "password"]) if (f(k)) c[k] = f(k).value.trim ? (k === "password" ? f(k).value : f(k).value.trim()) : f(k).value;
+    const keep = {...c}; delete keep.password; delete keep.preset; ls.set("conn." + key, keep);
+    return c;
+  };
+}
+
+/* ------------------------------------------------------------ навигация */
+const PAGES = {};
+function go(page, arg) {
+  S.page = page; S.arg = arg;
+  $$("#nav a").forEach(a => a.classList.toggle("on", a.dataset.go === page));
+  const url = "#" + page + (arg ? "/" + encodeURIComponent(arg) : "");
+  if (location.hash !== url) history.replaceState(null, "", url);
+  $("#main").scrollTop = 0;
+  PAGES[page](arg);
+}
+document.addEventListener("click", e => { const a = e.target.closest("[data-go]"); if (a) { e.preventDefault(); go(a.dataset.go, a.dataset.arg); } });
+
+async function refreshViewer() {
+  try { S.viewer = await api("viewer"); } catch { S.viewer = {}; }
+  for (const k of ["a", "b"]) {
+    const b = $("#badge-" + k), v = S.viewer[k];
+    b.classList.toggle("off", !v); $(".v", b).textContent = v ? v.label : "не подключена";
+  }
+}
+
+/* ============================================================ ГЕНЕРАЦИЯ */
+PAGES.generate = () => {
+  const o = ls.get("gen.opts", {});
+  $("#main").innerHTML = `<h1>Генерация БД с персональными данными</h1>
+  <p class="lead">Синтетическая база промышленного предприятия: ~100 связанных таблиц (HR, клиенты, продажи, сервис, производство, телематика)
+  и, по желанию, «широкие» таблицы на 30–40 колонок. Все данные вымышленные. Колонки с ПДн помечаются комментариями
+  <span class="chip raw">ПДн: ФИО</span> <span class="chip raw">ПДн: Адрес</span> <span class="chip raw">ПДн: Паспорт</span>,
+  эталонный перечень записывается в таблицу <span class="mono">pii_catalog</span>.</p>
+  <div class="grid2">
+    <section class="panel"><div class="hd"><h2>Целевая СУБД</h2></div><div class="pad">
+      <div id="g-conn"></div>
+      <label class="check"><input type="checkbox" id="g-createdb"><span>Создать базу данных, если её нет<small>PostgreSQL, Greenplum, MS SQL (нужны права). MySQL и ClickHouse создают БД всегда.</small></span></label>
+      <label class="check"><input type="checkbox" id="g-recreate"><span>Пересоздать таблицы<small>существующие таблицы с теми же именами будут удалены</small></span></label>
+      <div class="row" style="margin-top:10px"><button class="btn" id="g-test">Проверить подключение</button></div><div id="g-testmsg"></div>
+    </div></section>
+    <section class="panel"><div class="hd"><h2>Объём и состав</h2></div><div class="pad">
+      <label class="check"><input type="checkbox" id="g-base" checked><span><b>Базовая модель предприятия</b> (~100 связанных таблиц, справочники, свободный текст с ПДн)</span></label>
+      <div class="form" style="margin:6px 0 4px 24px">
+        <label>Объём данных</label><div class="inl"><input type="number" id="g-mb" min="1" step="1" value="50"> МБ
+          <span class="seg" id="g-mbq"><button data-mb="10">10 МБ</button><button data-mb="100">100 МБ</button><button data-mb="1024">1 ГБ</button><button data-mb="10240">10 ГБ</button><button data-mb="102400">100 ГБ</button></span></div>
+      </div>
+      <h3>Широкие таблицы (30–40 колонок)</h3>
+      <div class="form">
+        <label>Количество таблиц</label><input type="number" id="g-wn" min="0" max="500" value="0">
+        <label>Колонок в таблице</label><div class="inl">от <input type="number" id="g-wmin" min="15" max="200" value="30"> до <input type="number" id="g-wmax" min="15" max="200" value="40"></div>
+        <label>Строк в каждой</label><input type="number" id="g-wrows" min="1" value="10000">
+        <div class="full muted small">В каждой широкой таблице есть группы колонок ФИО, адреса и паспорта среди бизнес-атрибутов (суммы, даты, статусы, коды, примечания).</div>
+      </div>
+      <h3>Разметка ПДн в комментариях</h3>
+      <label class="check"><input type="radio" name="g-pii" value="three" checked><span>Три категории: ФИО, Адрес, Паспорт</span></label>
+      <label class="check"><input type="radio" name="g-pii" value="all"><span>Все категории ПДн<small>телефон, e-mail, СНИЛС, ИНН, карты, VIN и т.д.</small></span></label>
+      <details style="margin-top:8px"><summary>Дополнительно</summary><div class="form" style="margin-top:8px">
+        <label>Процессов загрузки</label><input type="number" id="g-workers" min="1" max="32" value="4">
+        <label>Seed</label><input type="number" id="g-seed" value="42">
+        <div class="full">
+          <label class="check"><input type="checkbox" id="g-pk" checked><span>Первичные ключи по id<small>в ClickHouse — ORDER BY id</small></span></label>
+          <label class="check"><input type="checkbox" id="g-fk"><span>Внешние ключи между таблицами базовой модели<small>создаются без проверки строк (NOT VALID / NOCHECK / NOVALIDATE); кроме Greenplum и ClickHouse</small></span></label>
+          <label class="check"><input type="checkbox" id="g-obj"><span>Функции, процедуры, представления и триггеры<small>только PostgreSQL</small></span></label>
+        </div></div></details>
+    </div></section>
+  </div>
+  <section class="panel"><div class="hd"><h2>План</h2><span class="grow"></span><button class="btn" id="g-plan">Рассчитать</button><button class="btn primary" id="g-run">Сгенерировать БД</button></div>
+    <div class="pad" id="g-planbox"><span class="muted">Нажмите «Рассчитать», чтобы увидеть число таблиц, строк и примерный объём.</span></div></section>
+  <section class="panel" id="g-jobp" hidden><div class="hd"><h2>Выполнение</h2><span class="grow"></span><span id="g-jobst"></span><button class="btn danger sm" id="g-cancel">Остановить</button></div><div class="pad" id="g-job"></div></section>`;
+  const getConn = connForm($("#g-conn"), "gen");
+  const v = (id, val) => { if (val != null) $(id).type === "checkbox" ? ($(id).checked = val) : ($(id).value = val); };
+  v("#g-base", o.base); v("#g-mb", o.target_mb); v("#g-wn", o.wide_count); v("#g-wmin", o.wide_cols_min); v("#g-wmax", o.wide_cols_max);
+  v("#g-wrows", o.wide_rows); v("#g-workers", o.workers); v("#g-seed", o.seed); v("#g-pk", o.pk); v("#g-fk", o.fk); v("#g-obj", o.pg_objects);
+  v("#g-recreate", o.recreate); v("#g-createdb", o.create_db);
+  if (o.pii_mode) $$("[name=g-pii]").forEach(r => r.checked = r.value === o.pii_mode);
+  $$("#g-mbq button").forEach(b => b.onclick = () => { $("#g-mb").value = b.dataset.mb; });
+  const opts = () => {
+    const x = {base: $("#g-base").checked, target_mb: +$("#g-mb").value, wide_count: +$("#g-wn").value, wide_cols_min: +$("#g-wmin").value,
+      wide_cols_max: +$("#g-wmax").value, wide_rows: +$("#g-wrows").value, workers: +$("#g-workers").value, seed: +$("#g-seed").value,
+      pii_mode: $("[name=g-pii]:checked").value, pk: $("#g-pk").checked, fk: $("#g-fk").checked, pg_objects: $("#g-obj").checked,
+      recreate: $("#g-recreate").checked, create_db: $("#g-createdb").checked};
+    ls.set("gen.opts", x); return x;
+  };
+  $("#g-test").onclick = async () => {
+    msg($("#g-testmsg"), '<span class="spin"></span>Подключение…');
+    try { const r = await api("test", {conn: getConn()}); msg($("#g-testmsg"), `Подключено: ${esc(r.version)}<br>Схема/БД: <b>${esc(r.schema)}</b>, таблиц в ней: ${r.tables}`, "ok"); }
+    catch (e) { msg($("#g-testmsg"), esc(e.message), "err"); }
+  };
+  $("#g-plan").onclick = async () => {
+    const box = $("#g-planbox"); box.innerHTML = '<span class="spin"></span>Расчёт…';
+    try {
+      const r = await api("plan", {opts: opts()});
+      const wide = r.tables.filter(t => t.wide), pii = r.tables.reduce((s, t) => s + t.pii, 0);
+      box.innerHTML = `<div class="stats"><div class="stat"><b>${r.tables.length}</b><span>таблиц${wide.length ? `, из них широких: ${wide.length}` : ""}</span></div>
+        <div class="stat"><b>${fmt(r.rows)}</b><span>строк</span></div><div class="stat"><b>≈ ${fsize(r.est_bytes)}</b><span>данных (в CSV; на диске СУБД обычно больше)</span></div>
+        <div class="stat"><b>${pii}</b><span>колонок с комментарием ПДн</span></div></div>
+        <details><summary>Таблицы</summary><div class="plan"><table class="dt"><thead><tr><th>Таблица</th><th>Описание</th><th class="num">Колонок</th><th class="num">ПДн</th><th class="num">Строк</th></tr></thead><tbody>
+        ${r.tables.map(t => `<tr><td class="mono">${esc(t.table)}</td><td>${esc(t.comment)}</td><td class="num">${t.columns}</td><td class="num">${t.pii || ""}</td><td class="num">${fmt(t.rows)}</td></tr>`).join("")}
+        </tbody></table></div></details>`;
+    } catch (e) { msg(box, esc(e.message), "err"); }
+  };
+  $("#g-run").onclick = async () => {
+    const c = getConn();
+    if (!confirm(`Создать таблицы и загрузить данные в ${c.dialect} ${c.host}/${c.database || ""}${c.schema ? " (" + c.schema + ")" : ""}?` + ($("#g-recreate").checked ? "\n\nСуществующие таблицы с теми же именами будут удалены." : ""))) return;
+    try { S.job = await api("generate", {conn: c, opts: opts()}); pollJob(); }
+    catch (e) { msg($("#g-planbox"), esc(e.message), "err"); }
+  };
+  $("#g-cancel").onclick = async () => { if (S.job && confirm("Остановить генерацию?")) { try { await api("job/cancel", {id: S.job.id}); } catch (e) { alert(e.message); } } };
+  api("job").then(j => { if (j) { S.job = j; renderJob(j); if (j.status === "running") pollJob(); } }).catch(() => {});
+};
+let jobTimer = null;
+function pollJob() {
+  clearTimeout(jobTimer);
+  const tick = async () => {
+    try { const j = await api("job?id=" + S.job.id); S.job = j; if (S.page === "generate") renderJob(j); if (j.status === "running") jobTimer = setTimeout(tick, 1000); }
+    catch { jobTimer = setTimeout(tick, 2500); }
+  };
+  tick();
+}
+function renderJob(j) {
+  const p = $("#g-jobp"); if (!p) return; p.hidden = false;
+  const pct = j.rows_total ? Math.min(100, Math.round(j.rows_done / j.rows_total * 100)) : 0;
+  const st = {running: '<span class="chip warn">выполняется</span>', done: '<span class="chip safe">готово</span>', error: '<span class="chip raw">ошибка</span>', cancelled: '<span class="chip">остановлено</span>'}[j.status];
+  $("#g-jobst").innerHTML = st; $("#g-cancel").hidden = j.status !== "running";
+  const t = j.target || {};
+  $("#g-job").innerHTML = `<div class="row"><b>${esc(j.phase)}</b><span class="muted">${esc(t.dialect)} · ${esc(t.host)}/${esc(t.database || "")}${t.schema ? " · " + esc(t.schema) : ""}</span></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <div class="row small" style="margin-top:6px"><span>${fmt(j.rows_done)} из ${fmt(j.rows_total)} строк (${pct}%)</span><span>таблиц: ${j.tables_done} из ${j.tables_total}</span>
+      <span>${fmt(j.speed)} строк/с</span><span>${Math.floor(j.elapsed / 60)} мин ${Math.round(j.elapsed % 60)} с</span></div>
+    ${j.error && j.status === "error" ? `<div class="msg err">${esc(j.error)}</div>` : ""}
+    ${j.status === "done" ? `<div class="msg ok">База создана: таблиц ${j.result.tables}, строк ${fmt(j.result.rows)}, колонок ПДн ${j.result.pii_columns}.
+       <div class="row" style="margin:8px 0 0"><button class="btn primary" id="use-a">Открыть как исходную БД</button><button class="btn" id="use-b">Подключить как замаскированную</button></div></div>` : ""}
+    <details ${j.status !== "done" ? "open" : ""}><summary>Журнал</summary><div class="log" id="g-log">${esc(j.log.join("\n"))}</div></details>`;
+  const lg = $("#g-log"); if (lg) lg.scrollTop = lg.scrollHeight;
+  for (const slot of ["a", "b"]) { const b = $("#use-" + slot); if (b) b.onclick = async () => {
+    b.disabled = true;
+    try { await api("job/use", {id: j.id, slot}); await refreshViewer(); go(slot === "a" ? "connect" : "tables"); }
+    catch (e) { alert(e.message); b.disabled = false; } }; }
+}
+
+/* ========================================================== ПОДКЛЮЧЕНИЯ */
+PAGES.connect = async () => {
+  await refreshViewer();
+  $("#main").innerHTML = `<h1>Подключения для сравнения</h1>
+  <p class="lead">Исходная БД — эталон с ПДн, замаскированная — результат работы средства маскирования. Схема, таблицы и значения <span class="mono">id</span>
+  должны совпадать: записи сравниваются по <span class="mono">id</span>. Подключения используются только для чтения.</p>
+  <div class="grid2">${["a", "b"].map(k => `<section class="panel"><div class="hd"><span class="cbadge ${k}" style="cursor:default"><span class="dot"></span><b>${k === "a" ? "Исходная БД" : "Замаскированная БД"}</b></span></div>
+    <div class="pad"><div id="c-${k}"></div><div class="row" style="margin-top:10px"><button class="btn primary" id="c-set-${k}">Подключить</button>
+    ${k === "b" ? '<button class="btn" id="c-copy">Как исходная, но другая БД…</button>' : ""}</div><div id="c-msg-${k}"></div></div></section>`).join("")}</div>
+  <div class="row"><button class="btn primary" data-go="tables">Перейти к таблицам →</button></div>`;
+  const get = {};
+  for (const k of ["a", "b"]) {
+    const v = S.viewer[k];
+    get[k] = connForm($("#c-" + k), "view." + k, v ? {...v} : undefined);
+    if (v) msg($("#c-msg-" + k), `Подключено: ${esc(v.version || "")}`, "ok");
+    $("#c-set-" + k).onclick = async () => {
+      msg($("#c-msg-" + k), '<span class="spin"></span>Подключение…');
+      try { const r = await api("viewer/set", {slot: k, conn: get[k]()}); msg($("#c-msg-" + k), `Подключено: ${esc(r.version)}; таблиц: ${r.tables}`, "ok"); refreshViewer(); }
+      catch (e) { msg($("#c-msg-" + k), esc(e.message), "err"); }
+    };
+  }
+  $("#c-copy").onclick = () => {
+    const a = get.a(); const db = prompt("Имя замаскированной БД (или схемы для Oracle):", (a.database || "") + "_masked"); if (!db) return;
+    const b = {...a}; if (a.dialect === "oracle") b.schema = db; else b.database = db;
+    ls.set("conn.view.b", b); PAGES.connect();
+  };
+};
+
+/* =============================================== ТАБЛИЦЫ И СРАВНЕНИЕ */
+PAGES.tables = async (arg) => {
+  if (arg) return gridPage(arg);
+  await refreshViewer();
+  if (!S.viewer.a) { $("#main").innerHTML = `<h1>Таблицы</h1><div class="msg err">Подключите исходную БД.</div><button class="btn primary" data-go="connect">Подключения</button>`; return; }
+  $("#main").innerHTML = `<h1>Таблицы и сравнение</h1>
+    <p class="lead">Откройте таблицу, чтобы увидеть строки замаскированной БД рядом с исходными: подсвечены значения, которые <b>не изменились</b>, и фрагменты исходных данных, оставшиеся внутри изменённых значений.</p>
+    <div class="row"><input type="search" id="t-q" placeholder="Поиск таблицы" style="min-width:260px"><label class="check" style="margin:0"><input type="checkbox" id="t-pii"> только с ПДн</label><span class="grow"></span><span id="t-cnt" class="muted"></span></div>
+    <section class="panel"><div id="t-list"><div class="loading"><span class="spin"></span>Загрузка…</div></div></section>`;
+  let data;
+  try { data = await api("tables"); } catch (e) { msg($("#t-list"), esc(e.message), "err"); return; }
+  const draw = () => {
+    const q = $("#t-q").value.trim().toLowerCase(), onlyPii = $("#t-pii").checked;
+    const rows = data.tables.filter(t => (!q || t.name.toLowerCase().includes(q) || (t.comment || "").toLowerCase().includes(q)) && (!onlyPii || t.pii));
+    $("#t-cnt").textContent = `${rows.length} из ${data.tables.length}`;
+    $("#t-list").innerHTML = `<div class="tw"><table class="dt"><thead><tr><th>Таблица</th><th>Описание</th><th>ПДн</th><th class="num">Строк (исходная)</th><th class="num">Строк (замаскированная)</th></tr></thead><tbody>
+      ${rows.map(t => `<tr class="click" data-go="tables" data-arg="${esc(t.name)}"><td class="mono">${esc(t.name)}</td><td>${esc(t.comment)}</td>
+      <td>${t.pii_cats.map(c => `<span class="chip raw">${esc(c)}</span>`).join(" ")}${t.pii ? ` <span class="muted small">${t.pii} кол.</span>` : ""}</td>
+      <td class="num">${fmt(t.rows_a)}</td><td class="num">${!data.b ? '<span class="muted">—</span>' : t.in_b ? fmt(t.rows_b) : '<span class="chip raw">нет таблицы</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+  };
+  $("#t-q").oninput = draw; $("#t-pii").onchange = draw; draw();
+};
+
+/* ---- сравнение значений: какие фрагменты исходного значения остались ---- */
+const STOP = new Set(["г", "ул", "д", "кв", "обл", "р", "н", "пр", "по", "в", "на", "и", "с", "тел", "true", "false"]);
+const tok = s => s.match(/[\p{L}\p{N}]+|[^\p{L}\p{N}]+/gu) || [];
+const isWord = t => /[\p{L}\p{N}]/u.test(t);
+function keptTokens(a, b) {
+  // LCS по словам: какие слова/числа значения B совпадают с исходным значением A (в том же порядке)
+  const ta = tok(a), tb = tok(b), wa = ta.map((t, i) => [t, i]).filter(x => isWord(x[0])), wb = tb.map((t, i) => [t, i]).filter(x => isWord(x[0]));
+  const keep = new Set();
+  if (wa.length * wb.length > 160000) { const sa = new Set(wa.map(x => x[0])); wb.forEach(([t, i]) => { if (sa.has(t)) keep.add(i); }); return {tb, keep}; }
+  const n = wa.length, m = wb.length, L = Array.from({length: n + 1}, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = wa[i][0] === wb[j][0] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  for (let i = 0, j = 0; i < n && j < m;) { if (wa[i][0] === wb[j][0]) { keep.add(wb[j][1]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+  return {tb, keep};
+}
+const significant = t => !STOP.has(t.toLowerCase()) && (t.length >= 2 || /\d/.test(t));
+function cellState(col, a, b, rowMissing) {
+  // -> {cls, html, kept}
+  if (rowMissing) return {cls: "s-miss", html: '<span class="nil">нет строки</span>', st: "miss"};
+  if (b == null && a == null) return {cls: "", html: '<span class="nil">NULL</span>', st: "null2"};
+  if (b == null) return {cls: col.pii ? "s-null" : "s-chg", html: '<span class="nil">NULL</span>', st: "nulled"};
+  const watch = col.pii || col.text;
+  if (a === b) return {cls: col.pii ? "s-leak" : "s-same", html: esc(b), st: col.pii ? "leak" : "same"};
+  if (a != null && watch) {
+    const {tb, keep} = keptTokens(a, b);
+    let kept = 0, html = "";
+    tb.forEach((t, i) => { if (keep.has(i) && significant(t)) { kept++; html += `<mark class="k">${esc(t)}</mark>`; } else html += esc(t); });
+    if (kept) return {cls: "s-part", html, st: "part", kept};
+  }
+  return {cls: col.pii ? "s-ok" : "s-chg", html: esc(b), st: col.pii ? "ok" : "chg"};
+}
+
+async function gridPage(table, after = 0, hist = []) {
+  await refreshViewer();
+  $("#main").innerHTML = `<div class="row"><a class="btn sm" data-go="tables">← Таблицы</a><h1 class="mono" style="margin:0">${esc(table)}</h1><span id="gr-cm" class="muted"></span></div>
+    <div class="row">
+      <span class="seg" id="gr-mode"><button data-m="hl">Замаскированная с подсветкой</button><button data-m="both">Исходное и новое</button><button data-m="a">Только исходная</button></span>
+      <label class="check" style="margin:0"><input type="checkbox" id="gr-pii"> только ПДн и текст</label>
+      <label class="check" style="margin:0"><input type="checkbox" id="gr-wrap"> переносить текст</label>
+      <span class="grow"></span>
+      <input type="number" id="gr-id" placeholder="id" style="width:110px"><button class="btn" id="gr-goid">К записи</button><button class="btn" id="gr-rand">Случайная</button>
+    </div>
+    <div class="legend" style="margin-bottom:10px"><span><i class="lg leak"></i>ПДн не изменились</span><span><i class="lg part"></i>остались фрагменты исходного значения (<mark class="k">выделены</mark>)</span>
+      <span><i class="lg ok"></i>ПДн замаскированы</span><span><i class="lg same"></i>не ПДн, без изменений</span><span><i class="lg chg"></i>не ПДн, изменено</span></div>
+    <div id="gr-sum"></div>
+    <section class="panel"><div id="gr-box"><div class="loading"><span class="spin"></span>Загрузка…</div></div>
+    <div class="row pad" style="margin:0"><button class="btn" id="gr-prev" ${hist.length ? "" : "disabled"}>← Назад</button><button class="btn" id="gr-next">Дальше →</button><span class="muted small" id="gr-page"></span></div></section>`;
+  $$("#gr-mode button").forEach(b => { b.setAttribute("aria-pressed", b.dataset.m === S.gridMode); b.onclick = () => { S.gridMode = b.dataset.m; ls.set("gridMode", S.gridMode); $$("#gr-mode button").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); }; });
+  $("#gr-pii").checked = S.onlyPii; $("#gr-pii").onchange = () => { S.onlyPii = $("#gr-pii").checked; draw(); };
+  $("#gr-wrap").checked = S.wrap; $("#gr-wrap").onchange = () => { S.wrap = $("#gr-wrap").checked; draw(); };
+  $("#gr-goid").onclick = () => { const v = +$("#gr-id").value; if (v) openRecord(table, v); };
+  $("#gr-id").onkeydown = e => { if (e.key === "Enter") $("#gr-goid").click(); };
+  $("#gr-rand").onclick = async () => { try { const r = await api("random?table=" + encodeURIComponent(table)); openRecord(table, r.id); } catch (e) { alert(e.message); } };
+  let d;
+  try { d = await api(`grid?table=${encodeURIComponent(table)}&after=${after}&limit=50`); }
+  catch (e) { msg($("#gr-box"), esc(e.message), "err"); return; }
+  const tinfo = await api("tables").then(r => r.tables.find(t => t.name === d.table)).catch(() => null);
+  $("#gr-cm").textContent = tinfo ? tinfo.comment : "";
+  $("#gr-next").disabled = d.next == null;
+  $("#gr-next").onclick = () => gridPage(table, d.next, [...hist, after]);
+  $("#gr-prev").onclick = () => gridPage(table, hist[hist.length - 1], hist.slice(0, -1));
+  $("#gr-page").textContent = d.rows.length ? `id ${d.rows[0].id} … ${d.rows[d.rows.length - 1].id}` : "";
+  function draw() {
+    const cols = d.columns.map((c, i) => ({...c, i})).filter(c => !S.onlyPii || c.pii || c.text || c.name.toLowerCase() === "id");
+    // состояние всех ячеек и сводка по колонкам
+    const st = d.rows.map(r => d.columns.map((c, i) => cellState(c, r.a[i], r.b ? r.b[i] : null, !r.b)));
+    const sum = d.columns.map((c, i) => { const s = {leak: 0, part: 0, n: 0}; st.forEach(row => { const x = row[i]; if (x.st === "miss" || x.st === "null2") return; s.n++; if (x.st === "leak" || x.st === "same") s.leak++; if (x.st === "part") s.part++; }); return s; });
+    const piiCols = d.columns.map((c, i) => [c, i]).filter(([c]) => c.pii);
+    const leaks = piiCols.reduce((s, [c, i]) => s + sum[i].leak, 0), parts = d.columns.reduce((s, c, i) => s + ((c.pii || c.text) ? sum[i].part : 0), 0);
+    const missing = d.rows.filter(r => !r.b).length;
+    $("#gr-sum").innerHTML = !d.in_b ? `<div class="msg err">Таблицы нет в замаскированной БД (или она не подключена) — показаны только исходные данные.</div>` :
+      `<div class="stats"><div class="stat ${leaks ? "raw" : "safe"}"><b>${leaks}</b><span>значений ПДн не изменилось (на странице)</span></div>
+      <div class="stat ${parts ? "warn" : "safe"}"><b>${parts}</b><span>значений с исходными фрагментами</span></div>
+      <div class="stat"><b>${piiCols.length}</b><span>колонок ПДн: ${[...new Set(piiCols.map(([c]) => c.pii))].map(esc).join(", ") || "нет"}</span></div>
+      <div class="stat ${missing ? "warn" : ""}"><b>${missing}</b><span>строк нет в замаскированной БД</span></div></div>`;
+    const head = cols.map(c => {
+      const s = sum[c.i], show = d.in_b && c.name.toLowerCase() !== "id";
+      const stat = show && s.n ? `<span class="cs">${s.leak ? `не изменено ${s.leak}/${s.n}` : "все изменены"}${s.part ? `, фрагм. ${s.part}` : ""}</span>` : `<span class="cs">${esc(c.type)}</span>`;
+      return `<th class="${c.pii ? "pii" : ""}" title="${esc(c.comment || c.type)}">${esc(c.name)}${c.pii ? ` <span class="chip raw">${esc(c.pii)}</span>` : ""}${stat}</th>`;
+    }).join("");
+    const body = d.rows.map((r, k) => `<tr class="click" data-id="${r.id}">${cols.map(c => {
+      const a = r.a[c.i];
+      if (S.gridMode === "a" || !d.in_b) return `<td><span class="cell">${a == null ? '<span class="nil">NULL</span>' : esc(a)}</span></td>`;
+      const x = st[k][c.i];
+      const orig = S.gridMode === "both" && x.st !== "leak" && x.st !== "same" && x.st !== "null2" && x.st !== "miss" ? `<span class="orig cell">${a == null ? "NULL" : esc(a)}</span>` : "";
+      return `<td class="${x.cls}" title="${esc("исходное: " + (a ?? "NULL"))}">${orig}<span class="cell">${x.html}</span></td>`;
+    }).join("")}</tr>`).join("");
+    $("#gr-box").innerHTML = d.rows.length ? `<div class="tw ${S.wrap ? "wrapall" : ""}"><table class="dt"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` : '<div class="empty">Нет строк</div>';
+    $$("#gr-box tr[data-id]").forEach(tr => tr.onclick = () => openRecord(d.table, +tr.dataset.id));
+  }
+  draw();
+}
+
+/* -------------------------------------------------------- карточка записи */
+function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); }
+$("#dclose").onclick = closeDrawer; $("#scrim").onclick = closeDrawer;
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+async function openRecord(table, id) {
+  $("#dtitle").innerHTML = `<h2><span class="mono">${esc(table)}</span> · id ${esc(id)}</h2>`;
+  $("#dbody").innerHTML = '<div class="loading"><span class="spin"></span>Загрузка…</div>';
+  $("#drawer").classList.add("open"); $("#scrim").classList.add("open");
+  try {
+    const r = await api(`record?table=${encodeURIComponent(table)}&id=${id}`);
+    const rows = r.columns.map((c, i) => ({c, a: r.a[i], b: r.b ? r.b[i] : null, x: cellState(c, r.a[i], r.b ? r.b[i] : null, !r.b)}));
+    const lbl = {leak: '<span class="sev crit">не изменено</span>', part: '<span class="sev warn">остались фрагменты</span>', ok: '<span class="sev ok">замаскировано</span>',
+      same: '<span class="muted">без изменений</span>', chg: '<span class="muted">изменено</span>', nulled: '<span class="sev warn">заменено на NULL</span>', null2: '<span class="muted">NULL</span>', miss: '<span class="sev crit">нет строки</span>'};
+    const bad = rows.filter(x => x.c.pii && x.x.st === "leak").length, part = rows.filter(x => (x.c.pii || x.c.text) && x.x.st === "part").length;
+    $("#dbody").innerHTML = `${!r.b ? `<div class="msg err">${r.in_b ? "Записи с таким id нет в замаскированной БД." : "Таблицы нет в замаскированной БД."}</div>` :
+      `<div class="row">${bad ? `<span class="chip raw">ПДн без изменений: ${bad}</span>` : '<span class="chip safe">все ПДн изменены</span>'}${part ? ` <span class="chip warn">с исходными фрагментами: ${part}</span>` : ""}</div>`}
+      <table class="cmp"><thead><tr><th>Поле</th><th>Исходная БД</th><th>Замаскированная БД</th><th>Статус</th></tr></thead><tbody>
+      ${rows.map(({c, a, x}) => `<tr><td class="f"><span class="mono">${esc(c.name)}</span>${c.pii ? `<br><span class="chip raw">${esc(c.pii)}${c.detail ? " · " + esc(c.detail) : ""}</span>` : ""}</td>
+        <td>${a == null ? '<span class="nil">NULL</span>' : esc(a)}</td><td class="${x.cls}">${x.html}</td><td class="nw">${lbl[x.st] || ""}</td></tr>`).join("")}</tbody></table>`;
+  } catch (e) { msg($("#dbody"), esc(e.message), "err"); }
+}
+
+/* =========================================================== ДИАГНОСТИКА */
+const SEV = {crit: "Критично", warn: "Настроить", ok: "В порядке", info: "Нет данных"};
+PAGES.report = async () => {
+  await refreshViewer();
+  $("#main").innerHTML = `<h1>Диагностика маскирования</h1>
+    <p class="lead">Случайная выборка записей сравнивается по одинаковым <span class="mono">id</span>. По каждой колонке из каталога ПДн определяется,
+    какая доля значений <b>не изменилась</b>, остались ли фрагменты исходных значений, сохранены ли формат и уникальность.
+    Текстовые колонки вне каталога проверяются на остатки исходных ПДн (ФИО, адреса, паспорта, телефоны и т.д.).</p>
+    <section class="panel"><div class="pad row" style="margin:0"><label>Записей на таблицу <input type="number" id="r-n" value="${ls.get("rep.n", 50)}" min="5" max="2000"></label>
+      <label class="check" style="margin:0"><input type="checkbox" id="r-only" ${ls.get("rep.only", true) ? "checked" : ""}> только таблицы с ПДн по каталогу</label>
+      <span class="grow"></span><button class="btn primary" id="r-run">Запустить проверку</button></div><div id="r-st" class="pad" style="padding-top:0"></div></section>
+    <div id="r-out"></div>`;
+  $("#r-run").onclick = async () => {
+    ls.set("rep.n", +$("#r-n").value); ls.set("rep.only", $("#r-only").checked);
+    try { await api("report", {n: +$("#r-n").value, only_pii: $("#r-only").checked}); pollReport(); }
+    catch (e) { msg($("#r-st"), esc(e.message), "err"); }
+  };
+  pollReport(true);
+};
+let repTimer = null;
+async function pollReport(once) {
+  clearTimeout(repTimer);
+  let s; try { s = await api("report/status"); } catch (e) { msg($("#r-st"), esc(e.message), "err"); return; }
+  if (S.page !== "report") return;
+  if (s.running) {
+    const p = s.progress || {}; const pct = p.total ? Math.round(p.done / p.total * 100) : 0;
+    $("#r-st").innerHTML = `<div class="row small"><span class="spin"></span>Проверка: ${p.done || 0} из ${p.total || "?"} таблиц <span class="mono">${esc(p.table || "")}</span></div><div class="bar"><i style="width:${pct}%"></i></div>`;
+    $("#r-run").disabled = true; repTimer = setTimeout(() => pollReport(), 800); return;
+  }
+  $("#r-run").disabled = false;
+  if (s.error) msg($("#r-st"), esc(s.error), "err"); else $("#r-st").innerHTML = "";
+  if (s.result) renderReport(s.result);
+}
+function status(r) {
+  if (r.issues.some(i => i.sev === "crit")) return "crit";
+  if (r.issues.some(i => i.sev === "warn")) return "warn";
+  if (r.issues.some(i => i.code === "NODATA")) return "info";
+  return "ok";
+}
+function heatColor(p) { // 0 -> зелёный, 1 -> красный
+  const h = Math.round(160 - 160 * p); return `hsl(${h} 65% ${matchMedia("(prefers-color-scheme: dark)").matches ? 28 : 88}%)`;
+}
+function renderReport(R) {
+  const rows = R.rows, inCat = rows.filter(r => !r.extra);
+  const cnt = {crit: 0, warn: 0, ok: 0, info: 0}; inCat.forEach(r => cnt[status(r)]++);
+  const leaks = rows.filter(r => r.issues.some(i => i.code === "TEXT_LEAK")).length;
+  const cats = [...new Set(R.summary.flatMap(t => t.columns.map(c => c.category)))];
+  const order = ["ФИО", "Адрес", "Паспорт"]; cats.sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+  const heat = R.summary.filter(t => t.columns.length).map(t => {
+    const cells = cats.map(cat => { const cs = t.columns.filter(c => c.category === cat && c.compared); if (!cs.length) return '<td class="muted" style="text-align:center">—</td>';
+      const un = cs.reduce((s, c) => s + c.unchanged, 0), n = cs.reduce((s, c) => s + c.compared, 0), p = un / n;
+      return `<td class="h" style="background:${heatColor(p)}" data-go="tables" data-arg="${esc(t.table)}" title="${cs.map(c => `${c.column}: не изменено ${c.unchanged} из ${c.compared}`).join("\n")}">${Math.round(p * 100)}%</td>`; }).join("");
+    return `<tr><td class="mono">${esc(t.table)}</td>${cells}<td class="num">${t.sampled}</td><td class="num">${t.missing_rows ? `<span class="chip raw">${t.missing_rows}</span>` : 0}</td></tr>`;
+  }).join("");
+  const info = R.issue_info;
+  const filt = ls.get("rep.filter", "bad");
+  $("#r-out").innerHTML = `<div class="stats">
+      <div class="stat"><b>${R.tables_checked}</b><span>таблиц проверено, выборка ${R.n} записей</span></div>
+      <div class="stat raw"><b>${cnt.crit}</b><span>колонок ПДн: критично</span></div><div class="stat warn"><b>${cnt.warn}</b><span>требуют настройки</span></div>
+      <div class="stat safe"><b>${cnt.ok}</b><span>в порядке</span></div><div class="stat ${leaks ? "raw" : ""}"><b>${leaks}</b><span>колонок с остатками ПДн в тексте</span></div></div>
+    ${R.missing_tables.length ? `<div class="msg err">Нет в замаскированной БД: ${R.missing_tables.map(esc).join(", ")}</div>` : ""}
+    ${R.errors.length ? `<div class="msg err">Ошибки: ${R.errors.map(e => `<b>${esc(e.table)}</b>: ${esc(e.error)}`).join("; ")}</div>` : ""}
+    <section class="panel"><div class="hd"><h2>Карта неизменённых значений</h2><span class="muted small">доля значений ПДн, оставшихся такими же, как в исходной БД; клик — открыть таблицу</span></div>
+      <div class="tw" style="max-height:420px"><table class="dt heat"><thead><tr><th>Таблица</th>${cats.map(c => `<th style="text-align:center">${esc(c)}</th>`).join("")}<th class="num">Записей</th><th class="num">Нет строк</th></tr></thead><tbody>${heat || '<tr><td class="empty" colspan="9">Нет колонок ПДн в каталоге</td></tr>'}</tbody></table></div></section>
+    <section class="panel"><div class="hd"><h2>Замечания по колонкам</h2><span class="grow"></span>
+      <span class="seg" id="r-f"><button data-f="bad">С замечаниями</button><button data-f="crit">Критично</button><button data-f="all">Все</button></span><button class="btn sm" id="r-csv">CSV</button></div>
+      <div id="r-tab"></div></section>`;
+  const drawTab = f => {
+    ls.set("rep.filter", f); $$("#r-f button").forEach(b => b.setAttribute("aria-pressed", b.dataset.f === f));
+    const list = rows.filter(r => f === "all" || (f === "crit" ? status(r) === "crit" : status(r) === "crit" || status(r) === "warn"))
+      .sort((x, y) => ["crit", "warn", "info", "ok"].indexOf(status(x)) - ["crit", "warn", "info", "ok"].indexOf(status(y)));
+    $("#r-tab").innerHTML = list.length ? `<div class="tw"><table class="dt"><thead><tr><th>Колонка</th><th>Статус</th><th>Категория</th><th class="num">Не изменено</th><th>Замечания</th><th>Пример: исходное → после</th></tr></thead><tbody>
+      ${list.map(r => { const s = status(r), un = r.compared - r.changed;
+        return `<tr class="click" data-go="tables" data-arg="${esc(r.table)}"><td class="mono">${esc(r.table)}.<b>${esc(r.column)}</b></td><td class="nw"><span class="sev ${s}">${SEV[s]}</span></td>
+        <td>${r.extra ? '<span class="chip">вне каталога</span>' : `<span class="chip raw">${esc(r.category)}${r.detail ? " · " + esc(r.detail) : ""}</span>`}</td>
+        <td class="num nw">${r.extra ? "" : `${un} из ${r.compared}`}</td>
+        <td>${r.issues.map(i => `<div><b>${esc(info[i.code].title)}</b>${i.detail ? ` — ${esc(i.detail)}` : ""}</div>`).join("") || '<span class="muted">—</span>'}
+          ${r.issues.length ? `<div class="muted small">${esc(info[r.issues[0].code].advice)}</div><div class="muted small">Алгоритм: ${esc(r.algo)}</div>` : ""}</td>
+        <td class="small">${r.examples.map(([a, b]) => { const x = cellState({pii: true, text: true}, a, b, false); return `<div><span class="muted">${esc(a)}</span> → <span class="${x.st === "leak" ? "sev crit" : ""}">${x.html}</span></div>`; }).join("")}</td></tr>`; }).join("")}
+      </tbody></table></div>` : '<div class="empty">Замечаний нет</div>';
+  };
+  $$("#r-f button").forEach(b => b.onclick = () => drawTab(b.dataset.f)); drawTab(filt);
+  $("#r-csv").onclick = () => {
+    const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+    const lines = [["Таблица", "Колонка", "Категория", "Уточнение", "Статус", "Сравнено", "Изменено", "Не изменено", "Замечания", "Рекомендация", "Пример до", "Пример после"].map(q).join(";")];
+    rows.forEach(r => lines.push([r.table, r.column, r.category, r.detail, SEV[status(r)], r.compared, r.changed, r.compared - r.changed,
+      r.issues.map(i => info[i.code].title + (i.detail ? " (" + i.detail + ")" : "")).join("; "), r.algo, (r.examples[0] || [])[0], (r.examples[0] || [])[1]].map(q).join(";")));
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], {type: "text/csv"})); a.download = "masking_report.csv"; a.click();
+  };
+}
+
+/* ------------------------------------------------------------------ старт */
+(async () => {
+  S.gridMode = ls.get("gridMode", "hl");
+  try { [S.dialects, S.presets] = await Promise.all([api("dialects"), api("presets")]); } catch (e) { $("#main").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  await refreshViewer();
+  const route = () => { const [p, arg] = location.hash.slice(1).split("/"); go(PAGES[p] ? p : "generate", arg ? decodeURIComponent(arg) : undefined); };
+  window.addEventListener("hashchange", route);
+  route();
+})();
+</script>
+</body>
+</html>

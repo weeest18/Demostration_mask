@@ -1,0 +1,6 @@
+# Драйверы ставьте для тех СУБД, с которыми работаете (веб-сервер встроенный, фреймворки не нужны)
+psycopg2-binary>=2.9      # PostgreSQL и Greenplum
+pymysql>=1.1              # MySQL / MariaDB
+pymssql>=2.3              # Microsoft SQL Server
+oracledb>=2.0             # Oracle (thin-режим, клиент Oracle не нужен)
+clickhouse-connect>=0.7   # ClickHouse (HTTP-порт 8123)
