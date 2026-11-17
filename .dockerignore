@@ -2,7 +2,7 @@
 .github
 **/__pycache__
 *.pyc
-connections.json
+/connections.json
 Dockerfile
 docker-compose.yml
 README.md

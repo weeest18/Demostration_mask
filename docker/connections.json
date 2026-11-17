@@ -1,0 +1,7 @@
+{
+  "presets": [
+    {"name": "Демо PostgreSQL: исходная", "dialect": "postgresql", "host": "postgres", "port": 5432, "database": "autodb", "schema": "auto", "user": "postgres", "password": "postgres"},
+    {"name": "Демо PostgreSQL: замаскированная", "dialect": "postgresql", "host": "postgres", "port": 5432, "database": "autodb_masked", "schema": "auto", "user": "postgres", "password": "postgres"},
+    {"name": "PostgreSQL на этом компьютере", "dialect": "postgresql", "host": "host.docker.internal", "port": 5432, "database": "autodb", "schema": "auto", "user": "postgres", "password": ""}
+  ]
+}
