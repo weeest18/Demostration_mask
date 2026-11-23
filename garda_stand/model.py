@@ -321,6 +321,8 @@ THEMES = {
     "manufacturing": ("Производство", "Автопроизводитель: HR, клиенты, дилеры, продажи, сервис, производство, снабжение, телематика"),
     "finance": ("Финансы", "Финансовая группа: брокерское обслуживание, страхование, лизинг, микрозаймы, НПФ, бухгалтерия"),
     "bank": ("Банк", "Розничный и корпоративный банк: клиенты, KYC/AML, счета, карты, операции, кредиты, ипотека, вклады, ДБО"),
+    "ecommerce": ("Интернет-магазин", "Маркетплейс: покупатели, адреса доставки, сохранённые карты, корзины, заказы, оплаты, "
+                                      "доставка и курьеры, возвраты, отзывы, продавцы, клик-стрим"),
 }
 _THEME = ["manufacturing"]
 
@@ -946,6 +948,146 @@ T("powers_of_attorney", "Доверенности", 0.3, cols=[
     ("client_id", FK("bank_clients")), ("trustee_fio", FIO), ("trustee_passport", PFULL), ("trustee_address", ADDR),
     ("issued_at", DT(2015, 2026)), ("valid_till", AFTER("issued_at", 30, 1825)),
     ("notary", G(lambda r, i, C, x: f"Нотариус {r.choice(SUR_M)} {r.choice(M_NAMES)[0][0]}.{r.choice(M_NAMES)[0][0]}.", "text"))])
+
+
+# ============================= ИНТЕРНЕТ-МАГАЗИН ============================
+theme("ecommerce")
+SHOP_BRANDS = ["Альфа", "Вега", "Норд", "Полюс", "Сфера", "ТехноЛайн", "Уют", "Стиль", "Зенит", "Аврора", "Космос", "Радуга"]
+SHOP_GOODS = {
+    "Электроника": ["Смартфон", "Наушники беспроводные", "Планшет", "Умные часы", "Power bank", "Ноутбук"],
+    "Бытовая техника": ["Пылесос", "Чайник", "Микроволновая печь", "Кофемашина", "Утюг", "Блендер"],
+    "Одежда": ["Футболка", "Джинсы", "Куртка", "Худи", "Платье", "Рубашка"],
+    "Обувь": ["Кроссовки", "Ботинки", "Туфли", "Сандалии", "Кеды"],
+    "Детские товары": ["Коляска", "Конструктор", "Автокресло", "Кукла", "Подгузники"],
+    "Книги": ["Роман", "Учебник", "Детская книга", "Комикс", "Справочник"],
+    "Продукты": ["Кофе в зёрнах", "Чай листовой", "Шоколад", "Оливковое масло", "Мёд"],
+    "Красота и здоровье": ["Шампунь", "Крем для лица", "Зубная щётка", "Парфюм", "Витамины"],
+    "Спорт и отдых": ["Велосипед", "Гантели", "Палатка", "Коврик для йоги", "Самокат"],
+    "Дом и сад": ["Постельное бельё", "Сковорода", "Набор инструментов", "Лампа", "Садовый шланг"],
+    "Зоотовары": ["Корм для кошек", "Корм для собак", "Лежанка", "Когтеточка"],
+    "Автотовары": ["Видеорегистратор", "Автомобильный пылесос", "Коврики в салон", "Зарядное устройство"],
+}
+SHOP_CATS = list(SHOP_GOODS)
+SEARCHES = ["смартфон", "наушники беспроводные", "кроссовки мужские", "детская коляска", "кофемашина", "платье летнее",
+            "пылесос робот", "корм для кошек", "палатка 4 местная", "подарок маме", "видеорегистратор", "постельное бельё евро"]
+RETURN_REASONS = ["Не подошёл размер", "Брак", "Не соответствует описанию", "Передумал", "Повреждён при доставке", "Пришёл не тот товар"]
+
+
+def HEX(n, sql=None):
+    return G(lambda r, i, C, x: hashlib.md5(f"{i}{r.random()}".encode()).hexdigest()[:n], sql or f"varchar({n})")
+
+
+def _product_name(r, i, C, x):
+    cat = SHOP_CATS[(x["category_id"] - 1) % len(SHOP_CATS)]
+    return f"{r.choice(SHOP_GOODS[cat])} {r.choice(SHOP_BRANDS)} {r.choice('ABCDEKMNPSTX')}{r.randrange(10, 999)}"
+
+
+D("shop_categories", "Категории товаров", SHOP_CATS)
+D("shop_order_statuses", "Статусы заказов", ["Оформлен", "Оплачен", "Собирается", "Передан в доставку", "Доставлен", "Отменён", "Возврат"])
+D("delivery_methods", "Способы доставки", ["Курьер", "Пункт выдачи", "Постамат", "Почта", "Самовывоз из магазина"])
+D("shop_payment_methods", "Способы оплаты", ["Банковская карта онлайн", "СБП", "Оплата при получении", "Рассрочка", "Подарочный сертификат", "Баллы"])
+T("sellers", "Продавцы маркетплейса (юрлица)", fixed=600, cols=[
+    ("name", ORG), ("inn", INN_ORG), ("kpp", KPP), ("ogrn", OGRN), ("legal_address", ORGADDR), ("contact_fio", FIO),
+    ("contact_phone", PHONE), ("contact_email", EMAIL), ("bank_account", ACC("40702", None)), ("bic", BIC),
+    ("registered_at", DT(2016, 2026)), ("rating", NUM(3, 5))])
+T("seller_individuals", "Продавцы-ИП и самозанятые", 0.15, cols=[
+    ("last_name", LN), ("first_name", FN), ("middle_name", MN), ("birth_date", BIRTH(1960, 2005)), ("passport", PFULL),
+    ("passport_issued_by", PISS), ("reg_address", ADDR), ("inn", INN), ("phone", PHONE), ("email", EMAIL),
+    ("tax_regime", CH(["ИП, УСН", "ИП, патент", "Самозанятый (НПД)"])), ("bank_account", ACC("40802")), ("registered_at", DT(2019, 2026))])
+T("fulfillment_centers", "Склады (фулфилмент)", fixed=30, cols=[
+    ("name", G(lambda r, i, C, x: f"Фулфилмент-центр №{i}")), ("city", CITY), ("address", ORGADDR), ("area_m2", INT(5000, 150000))])
+T("pickup_points", "Пункты выдачи и постаматы", fixed=2000, cols=[
+    ("kind", CH(["ПВЗ", "ПВЗ", "постамат"])), ("city", CITY), ("address", ORGADDR),
+    ("work_hours", CH(["09:00–21:00", "10:00–22:00", "круглосуточно"])), ("opened_at", DT(2018, 2026))])
+T("products", "Товары", 1.5, cols=[
+    ("seller_id", FK("sellers")), ("category_id", FK("shop_categories")), ("sku", SEQNO("SKU")), ("name", G(_product_name)),
+    ("brand", CH(SHOP_BRANDS)), ("price", NUM(99, 250000)), ("weight_kg", NUM(0.05, 40)), ("rating", NUM(1, 5)),
+    ("created_at", TS(2017, 2026)), ("is_active", BOOL(0.9))])
+T("product_stock", "Остатки товаров на складах", 1.0, cols=[
+    ("product_id", FK("products")), ("center_id", FK("fulfillment_centers")), ("qty", INT(0, 3000)), ("updated_at", TS(2025, 2026))])
+T("shop_customers", "Покупатели", 3.0, cols=[
+    ("last_name", LN), ("first_name", FN), ("middle_name", MN), ("gender", SEX), ("birth_date", BIRTH(1940, 2008)),
+    ("phone", PHONE), ("email", EMAIL), ("address", ADDR), ("city", CITY), ("registered_at", TS(2015, 2026)),
+    ("loyalty_level", CH(["Базовый", "Серебряный", "Золотой", "Платиновый"])), ("marketing_consent", BOOL(0.6)), ("last_login_ip", IP)])
+T("shop_logins", "Учётные записи покупателей", 1.5, cols=[
+    ("customer_id", FK("shop_customers")), ("login", EMAIL), ("phone", PHONE), ("password_hash", PWDH), ("two_factor", BOOL(0.3)),
+    ("created_at", TS(2015, 2026))])
+T("customer_delivery_addresses", "Адреса доставки покупателей", 2.5, cols=[
+    ("customer_id", FK("shop_customers")), ("label", CH(["Дом", "Работа", "Родители", "Дача"])), ("recipient_fio", FIO),
+    ("address", ADDR), ("courier_note", PT(["Домофон {dom}, позвонить за час: {phone}", "Оставить у двери, получатель {short}", ""], dom=["12", "45К", "103", "7"])),
+    ("is_default", BOOL(0.4))])
+T("saved_cards", "Сохранённые карты покупателей", 1.5, cols=[
+    ("customer_id", FK("shop_customers")), ("card_no", CARD), ("holder_name", FIOLAT), ("expiry", EXPIRY), ("token", HEX(32)),
+    ("added_at", TS(2017, 2026))])
+T("promo_codes", "Промокоды", fixed=1000, cols=[
+    ("code", G(lambda r, i, C, x: f"PROMO{i:04d}{r.choice('ABCDEFGHKMNPRSTUVWXYZ')}", "varchar(12)")), ("discount_pct", INT(5, 50)),
+    ("valid_from", DT(2020, 2026)), ("valid_to", AFTER("valid_from", 7, 120))])
+T("carts", "Корзины", 2.0, cols=[
+    ("customer_id", FK("shop_customers")), ("created_at", TS(2022, 2026)), ("updated_at", TS(2024, 2026)),
+    ("items_count", INT(1, 25)), ("total", NUM(99, 400000)), ("abandoned", BOOL(0.4))])
+T("cart_items", "Товары в корзинах", 4.0, cols=[
+    ("cart_id", FK("carts")), ("product_id", FK("products")), ("qty", INT(1, 5)), ("price", NUM(99, 250000))])
+T("shop_orders", "Заказы", 4.0, cols=[
+    ("customer_id", FK("shop_customers")), ("created_at", TS(2018, 2026)), ("status_id", FK("shop_order_statuses")),
+    ("delivery_method_id", FK("delivery_methods")), ("pickup_point_id", FK("pickup_points", null=0.5)),
+    ("recipient_fio", FIO), ("recipient_phone", PHONE), ("delivery_address", ADDR), ("promo_code_id", FK("promo_codes", null=0.8)),
+    ("total", NUM(99, 500000)), ("discount", NUM(0, 30000)),
+    ("comment", PT(["Позвонить получателю {short} по номеру {phone}", "Подъезд 2, код домофона {dom}", "Не звонить, оставить у двери", ""], dom=["12", "45К", "103"]))])
+T("shop_order_items", "Позиции заказов", 8.0, cols=[
+    ("order_id", FK("shop_orders")), ("product_id", FK("products")), ("seller_id", FK("sellers")), ("qty", INT(1, 6)), ("price", NUM(99, 250000))])
+T("shop_payments", "Оплаты заказов", 4.0, cols=[
+    ("order_id", FK("shop_orders")), ("payment_method_id", FK("shop_payment_methods")), ("amount", NUM(99, 500000)), ("paid_at", TS(2018, 2026)),
+    ("card_no", G(lambda r, i, C, x: luhn_card(r) if r.random() < 0.7 else None, "varchar(16)", "Номер банковской карты")),
+    ("payer_fio", FIO), ("status", CH(["успешно", "успешно", "успешно", "отклонено", "возврат"])), ("acquirer_txn_id", HEX(24))])
+T("couriers", "Курьеры", 0.1, cols=[
+    ("last_name", LN), ("first_name", FN), ("middle_name", MN), ("birth_date", BIRTH(1965, 2006)), ("passport_series", PSER),
+    ("passport_no", PNUM), ("address", ADDR), ("phone", PHONE), ("inn", INN), ("vehicle_plate", PLATE), ("hired_at", DT(2018, 2026))])
+T("deliveries", "Доставки", 3.5, cols=[
+    ("order_id", FK("shop_orders")), ("center_id", FK("fulfillment_centers")), ("courier_id", FK("couriers", null=0.4)),
+    ("tracking_no", G(lambda r, i, C, x: f"TRK{i:010d}", "varchar(14)")), ("shipped_at", TS(2018, 2026)),
+    ("delivered_at", AFTER("shipped_at", 3600, 864000, "seconds", null=0.1)), ("recipient_fio", FIO), ("recipient_address", ADDR),
+    ("handover_note", PT(["Вручено лично {short}", "Вручено по паспорту {pas}, получатель {fio}", "Оставлено у двери, фото отправлено на {phone}"]))])
+T("returns", "Возвраты", 0.8, cols=[
+    ("order_id", FK("shop_orders")), ("item_id", FK("shop_order_items")), ("reason", CH(RETURN_REASONS)), ("created_at", TS(2018, 2026)),
+    ("refund_amount", NUM(99, 250000)), ("refund_card", CARD), ("status", CH(["создан", "товар получен", "деньги возвращены", "отказ"])),
+    ("comment", PT("Возврат оформил {fio}, тел. {phone}. Забрать товар по адресу: {addr}."))])
+T("product_reviews", "Отзывы о товарах", 3.0, cols=[
+    ("product_id", FK("products")), ("customer_id", FK("shop_customers")), ("rating", INT(1, 5)), ("created_at", TS(2018, 2026)),
+    ("author_name", G(lambda r, i, C, x: f"{P(r, x)[1]} {P(r, x)[0][0]}.", "text", "ФИО (сокращённое)")),
+    ("text", PT(["Всё отлично, доставили быстро!", "Курьер опоздал, но товар хороший.", "Брак, пишите мне {email}, расскажу подробности.",
+                 "Покупала для мамы, {short}, ей понравилось.", "Не соответствует описанию."]))])
+T("product_questions", "Вопросы о товарах", 1.0, cols=[
+    ("product_id", FK("products")), ("customer_id", FK("shop_customers")), ("created_at", TS(2018, 2026)),
+    ("question", PT(["Есть ли доставка в {city}?", "Перезвоните, пожалуйста: {phone}", "Подойдёт ли для ребёнка 5 лет?"], city=[c[0] for c in CITIES])),
+    ("answer", CH(["Да", "Уточните у продавца", "Нет", ""], null=0.3))])
+T("wishlists", "Избранное", 1.5, cols=[
+    ("customer_id", FK("shop_customers")), ("product_id", FK("products")), ("added_at", TS(2019, 2026))])
+T("product_views", "Просмотры товаров (клик-стрим)", 12.0, cols=[
+    ("customer_id", FK("shop_customers", null=0.3)), ("product_id", FK("products")), ("ts", TS(2025, 2026)), ("session_id", HEX(16)),
+    ("ip_address", IP), ("user_agent", CH(["Chrome 129 / Windows 11", "Safari / iOS 17", "Chrome / Android 14", "Яндекс Браузер / Windows 10", "Firefox / Linux"])),
+    ("referrer", CH(["поиск", "реклама", "рассылка", "прямой заход", "соцсети"]))])
+T("search_queries", "Поисковые запросы", 4.0, cols=[
+    ("customer_id", FK("shop_customers", null=0.4)), ("ts", TS(2025, 2026)), ("query", CH(SEARCHES)), ("results", INT(0, 5000))])
+T("shop_support_chats", "Чаты поддержки", 1.2, cols=[
+    ("customer_id", FK("shop_customers")), ("order_id", FK("shop_orders", null=0.3)), ("created_at", TS(2018, 2026)), ("channel", CH(["чат", "email", "телефон", "мессенджер"])),
+    ("transcript", PT(["Клиент: Здравствуйте, это {fio}. Заказ не доставлен по адресу {addr}. Мой телефон {phone}.",
+                       "Клиент {short}: верните деньги на карту {card}. Оператор: Уточните e-mail. Клиент: {email}.",
+                       "Клиент: Курьер требует паспорт, вот данные: {pas}, {fio}."])),
+    ("status", CH(["open", "closed", "closed"]))])
+T("shop_notifications", "Уведомления покупателям", 5.0, cols=[
+    ("customer_id", FK("shop_customers")), ("channel", CH(["sms", "email", "push"])), ("sent_at", TS(2023, 2026)),
+    ("body", PT(["Заказ передан курьеру. Получатель {short}, тел. {phone}.", "Ваш код получения: {code}", "Скидка 15% для вас, {short}!"],
+                code=["4821", "1937", "7710", "5506"]))])
+T("loyalty_transactions", "Начисления и списания баллов", 3.0, cols=[
+    ("customer_id", FK("shop_customers")), ("ts", TS(2019, 2026)), ("points", INT(-5000, 5000)),
+    ("reason", CH(["покупка", "отзыв", "день рождения", "списание при оплате", "сгорание"]))])
+T("gift_certificates", "Подарочные сертификаты", 0.3, cols=[
+    ("code", HEX(12)), ("amount", CH([1000, 3000, 5000, 10000, 15000], "int")), ("buyer_id", FK("shop_customers")),
+    ("recipient_fio", FIO), ("recipient_email", EMAIL), ("message", PT(["С днём рождения, {short}!", "Для {fio}. Поздравляем!", ""])),
+    ("issued_at", TS(2019, 2026))])
+T("seller_payouts", "Выплаты продавцам", 1.0, cols=[
+    ("seller_id", FK("sellers")), ("period", DT(2019, 2026)), ("amount", NUM(1000, 30000000)), ("bank_account", ACC("40702", None)),
+    ("status", CH(["выплачено", "выплачено", "в обработке", "удержано"]))])
 
 
 # ======================= ТРИ КАТЕГОРИИ ПДн В КОММЕНТАРИЯХ ====================
