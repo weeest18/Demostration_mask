@@ -316,10 +316,23 @@ def VINOF(col):
 
 
 TABLES = {}
+# тематики БД: ключ -> (название, описание); таблицы регистрируются в текущей тематике
+THEMES = {
+    "manufacturing": ("Производство", "Автопроизводитель: HR, клиенты, дилеры, продажи, сервис, производство, снабжение, телематика"),
+    "finance": ("Финансы", "Финансовая группа: брокерское обслуживание, страхование, лизинг, микрозаймы, НПФ, бухгалтерия"),
+    "bank": ("Банк", "Розничный и корпоративный банк: клиенты, KYC/AML, счета, карты, операции, кредиты, ипотека, вклады, ДБО"),
+}
+_THEME = ["manufacturing"]
+
+
+def theme(key):
+    _THEME[0] = key
 
 
 def T(name, comment, w=0.0, fixed=0, cols=()):
-    TABLES[name] = dict(comment=comment, w=w, fixed=fixed,
+    if name in TABLES:
+        raise ValueError(f"Таблица {name} уже описана в тематике {TABLES[name]['theme']}")
+    TABLES[name] = dict(comment=comment, w=w, fixed=fixed, theme=_THEME[0],
                         cols=[("id", G(lambda r, i, C, x: i, "bigint"))] + list(cols))
 
 
@@ -328,6 +341,7 @@ def D(name, comment, vals, extra=()):
 
 
 # ============================== СПРАВОЧНИКИ ================================
+theme("manufacturing")
 D("countries", "Страны", ["Россия", "Беларусь", "Казахстан", "Китай", "Германия", "Япония", "Южная Корея", "Турция", "Италия", "Чехия"])
 D("regions", "Регионы РФ", ["Москва", "Санкт-Петербург", "Республика Татарстан", "Нижегородская обл.", "Свердловская обл.", "Новосибирская обл.", "Самарская обл.", "Ростовская обл.", "Краснодарский край", "Республика Башкортостан", "Челябинская обл.", "Омская обл.", "Воронежская обл.", "Пермский край", "Волгоградская обл."])
 D("currencies", "Валюты", ["RUB", "USD", "EUR", "CNY", "KZT", "BYN"])
@@ -657,6 +671,283 @@ T("documents_registry", "Реестр документов (ЭДО)", 1.5, cols=
 
 
 
+# ===================== ОБЩЕЕ ДЛЯ ФИНАНСОВЫХ ТЕМАТИК =========================
+MCC = ["5411 Супермаркеты", "5541 АЗС", "5812 Рестораны", "5912 Аптеки", "5999 Розничная торговля", "4121 Такси",
+       "5651 Одежда", "4814 Связь", "5732 Электроника", "6011 Снятие наличных", "4829 Денежные переводы", "7011 Гостиницы"]
+MERCHANTS = ["Супермаркет «Корзинка»", "АЗС «ТопливоПлюс»", "Кафе «Уют»", "Аптека «Здоровье»", "Такси «Быстрое»",
+             "Магазин «Электромир»", "Связь «МобилТел»", "Продукты «Ромашка»", "Ресторан «Волна»", "Маркетплейс «ВсёТут»",
+             "Гостиница «Центральная»", "Одежда «Стиль»"]
+SECURITY_ISSUERS = ["СеверМеталл", "ВолгаНефть", "УралХим", "СибЭнерго", "НеваТелеком", "КамаАвто", "ЮгАгро", "ТехноСофт",
+                    "ГородСтрой", "ТрансЛогистик", "ПромИнвест", "ЗолотоДобыча"]
+FIN_POSITIONS = ["Финансовый консультант", "Брокер", "Андеррайтер", "Специалист по урегулированию убытков", "Менеджер по лизингу",
+                 "Кредитный эксперт", "Бухгалтер", "Юрист", "Специалист контакт-центра", "Аналитик"]
+BANK_POSITIONS = ["Операционист", "Кредитный специалист", "Менеджер по работе с клиентами", "Кассир", "Специалист по ПОД/ФТ",
+                  "Специалист по взысканию", "Управляющий отделением", "Ипотечный менеджер", "Оператор контакт-центра"]
+CREDIT_BUREAUS = ["БКИ «КредитИнфо»", "БКИ «Национальное досье»", "БКИ «ФинРейтинг»"]
+
+
+def ACC(prefix, pii="Номер банковского счёта"):
+    """20-значный номер счёта с балансовым счётом второго порядка в начале (40817 — физлица, 40702 — юрлица…)."""
+    return G(lambda r, i, C, x: prefix + digits(r, 20 - len(prefix)), "varchar(20)", pii)
+
+
+BIC = G(lambda r, i, C, x: "04" + digits(r, 7), "varchar(9)")
+OGRN = G(lambda r, i, C, x: r.choice("15") + digits(r, 12), "varchar(13)")
+KPP = G(lambda r, i, C, x: digits(r, 4) + "01001", "varchar(9)")
+ORGADDR = G(lambda r, i, C, x: address(r)[0].rsplit(", кв.", 1)[0] + f", офис {r.randrange(1, 40)}", "text")  # адрес организации — не ПДн
+PFULL = G(lambda r, i, C, x: f"{digits(r, 2)} {digits(r, 2)} {digits(r, 6)}", "varchar(12)", "Паспорт (серия и номер)")
+BIRTHPLACE = G(lambda r, i, C, x: "г. " + r.choice(CITIES)[0], "text", "Паспорт (место рождения)")
+EXPIRY = G(lambda r, i, C, x: f"{r.randrange(1, 13):02d}/{r.randrange(26, 32)}", "varchar(5)", "Срок действия карты")
+SHORTFIO = G(lambda r, i, C, x: f"{P(r, x)[0]} {P(r, x)[1][0]}.{P(r, x)[2][0]}.", "text", "ФИО (сокращённое)")
+
+
+def PII_JSON(*keys):
+    """JSON-документ с ПДн (ответы БКИ, анкеты): ключи из pp()."""
+    def f(r, i, C, x):
+        d = pp(r)
+        return json.dumps({k: d[k] for k in keys}, ensure_ascii=False)
+    return G(f, "jsonb", "Свободный текст с ПДн")
+
+
+# ================================ ФИНАНСЫ ==================================
+theme("finance")
+D("instrument_types", "Виды финансовых инструментов", ["Акция", "Облигация", "Государственная облигация", "Биржевой фонд", "Фьючерс", "Валюта"])
+D("insurance_products", "Страховые продукты", ["Страхование жизни", "Страхование от несчастных случаев", "ДМС", "Ипотечное страхование",
+                                               "Страхование имущества", "Страхование путешественников"])
+D("leasing_object_types", "Виды предметов лизинга", ["Легковой автомобиль", "Грузовой автомобиль", "Спецтехника", "Оборудование", "Коммерческая недвижимость"])
+T("fin_offices", "Офисы обслуживания", fixed=80, cols=[
+    ("name", G(lambda r, i, C, x: f"Офис №{i}")), ("city", CITY), ("address", ORGADDR), ("phone", PHONE), ("opened_at", DT(2005, 2025))])
+T("fin_employees", "Сотрудники финансовой группы", 0.3, cols=[
+    ("last_name", LN), ("first_name", FN), ("middle_name", MN), ("birth_date", BIRTH(1960, 2004)), ("passport_series", PSER), ("passport_no", PNUM),
+    ("inn", INN), ("snils", SNILS), ("address", ADDR), ("phone", PHONE), ("email", EMAIL), ("office_id", FK("fin_offices")),
+    ("position", CH(FIN_POSITIONS)), ("hired_at", DT(2008, 2026)), ("salary", INT(50000, 450000))])
+T("fin_clients", "Клиенты (физлица)", 3.0, cols=[
+    ("last_name", LN), ("first_name", FN), ("middle_name", MN), ("gender", SEX), ("birth_date", BIRTH()), ("birth_place", BIRTHPLACE),
+    ("inn", INN), ("snils", SNILS), ("phone", PHONE), ("email", EMAIL), ("address", ADDR), ("city", CITY),
+    ("qualified_investor", BOOL(0.08)), ("risk_profile", CH(["консервативный", "умеренный", "агрессивный"])), ("office_id", FK("fin_offices")),
+    ("created_at", TS(2012, 2026)), ("updated_at", TS(2023, 2026))])
+T("fin_client_passports", "Паспорта клиентов", 2.5, cols=[
+    ("client_id", FK("fin_clients")), ("series", PSER), ("number_", PNUM), ("issued_by", PISS), ("issue_date", PDATE()),
+    ("dept_code", G(DEPCODE, "varchar(7)", "Паспорт (код подразделения)"))])
+T("investor_questionnaires", "Анкеты инвестора (риск-профиль)", 1.0, cols=[
+    ("client_id", FK("fin_clients")), ("filled_at", TS(2016, 2026)), ("experience_years", INT(0, 25)),
+    ("income_bracket", CH(["до 50 тыс.", "50–150 тыс.", "150–500 тыс.", "свыше 500 тыс."])),
+    ("answers", PII_JSON("fio", "bd", "pas", "addr", "phone"))])
+T("brokerage_accounts", "Брокерские счета", 1.5, cols=[
+    ("client_id", FK("fin_clients")), ("contract_no", SEQNO("БО")), ("account_code", G(lambda r, i, C, x: f"БС-{i:07d}", "varchar(12)")),
+    ("opened_at", DT(2012, 2026)), ("tariff", CH(["Инвестор", "Трейдер", "Премиум"])), ("iis", BOOL(0.3)), ("status", CH(["открыт", "открыт", "закрыт"]))])
+T("securities", "Ценные бумаги (справочник)", fixed=400, cols=[
+    ("ticker", G(lambda r, i, C, x: translit(SECURITY_ISSUERS[(i - 1) % len(SECURITY_ISSUERS)])[:4].upper() + str((i - 1) // len(SECURITY_ISSUERS) or ""), "varchar(12)")),
+    ("issuer", G(lambda r, i, C, x: f"ПАО «{SECURITY_ISSUERS[(i - 1) % len(SECURITY_ISSUERS)]}»")),
+    ("isin", G(lambda r, i, C, x: "RU000A" + "".join(r.choice("0123456789ABCDEFGHJKLMNPRSTUVWXYZ") for _ in range(6)), "varchar(12)")),
+    ("instrument_type_id", FK("instrument_types")), ("currency", CH(["RUB", "RUB", "RUB", "USD", "CNY"])), ("nominal", NUM(1, 1000))])
+T("trade_orders", "Поручения на сделки", 6.0, cols=[
+    ("brokerage_account_id", FK("brokerage_accounts")), ("security_id", FK("securities")), ("side", CH(["buy", "sell"])), ("qty", INT(1, 5000)),
+    ("price", NUM(1, 12000)), ("ts", TS(2020, 2026)), ("status", CH(["исполнено", "исполнено", "отменено", "частично"])),
+    ("channel", CH(["терминал", "мобильное приложение", "телефон", "API"]))])
+T("portfolio_positions", "Позиции портфелей", 3.0, cols=[
+    ("brokerage_account_id", FK("brokerage_accounts")), ("security_id", FK("securities")), ("qty", INT(1, 20000)),
+    ("avg_price", NUM(1, 12000)), ("updated_at", TS(2024, 2026))])
+T("broker_cash_movements", "Движение денег на брокерских счетах", 3.0, cols=[
+    ("brokerage_account_id", FK("brokerage_accounts")), ("ts", TS(2018, 2026)), ("amount", NUM(100, 3000000)),
+    ("kind", CH(["пополнение", "вывод", "купон", "дивиденды", "комиссия", "налог"])), ("bank_account", ACCT), ("payer_fio", FIO)])
+T("tax_reports", "Налоговые документы клиентов (2-НДФЛ, 3-НДФЛ)", 0.6, cols=[
+    ("client_id", FK("fin_clients")), ("tax_year", INT(2016, 2025)), ("income", NUM(10000, 9000000)), ("tax", NUM(1000, 1200000)),
+    ("taxpayer_fio", FIO), ("inn", INN), ("address", ADDR)])
+T("ins_policies", "Договоры страхования", 2.0, cols=[
+    ("client_id", FK("fin_clients")), ("product_id", FK("insurance_products")), ("policy_no", SEQNO("СП")), ("start_date", DT(2015, 2026)),
+    ("end_date", AFTER("start_date", 180, 3650)), ("premium", NUM(1500, 300000)), ("sum_insured", NUM(100000, 30000000)),
+    ("insured_fio", FIO), ("insured_birth_date", BIRTH()), ("insured_address", ADDR), ("insured_passport", PFULL),
+    ("beneficiary_fio", G(lambda r, i, C, x: " ".join(person(r)[:3]), "text", "ФИО (полное)"))])
+T("ins_claims", "Страховые случаи", 0.6, cols=[
+    ("policy_id", FK("ins_policies")), ("event_date", DT(2015, 2026)), ("amount", NUM(5000, 5000000)),
+    ("status", CH(["заявлено", "на рассмотрении", "выплачено", "отказ"])),
+    ("description", PT("Заявитель {fio}, паспорт {pas}, проживает: {addr}. Событие: {ev}. Контакт: {phone}.",
+                       ev=["ДТП", "залив квартиры", "травма", "госпитализация", "кража", "пожар"]))])
+T("ins_medical_reports", "Медицинские заключения по страховым случаям", 0.3, cols=[
+    ("claim_id", FK("ins_claims")), ("diagnosis", HEALTH), ("clinic", CH(["Поликлиника №3", "МедЦентр «Здоровье»", "Городская больница №1"])),
+    ("doctor_fio", FIO), ("issued_at", DT(2015, 2026))])
+T("leasing_contracts", "Договоры лизинга", 0.8, cols=[
+    ("client_id", FK("fin_clients")), ("contract_no", SEQNO("ДЛ")), ("object_type_id", FK("leasing_object_types")),
+    ("cost", NUM(500000, 40000000)), ("advance", NUM(0, 8000000)), ("term_months", INT(12, 84)), ("signed_at", DT(2014, 2026)),
+    ("guarantor_fio", FIO), ("guarantor_passport", PFULL), ("guarantor_address", ADDR)])
+T("leasing_objects", "Предметы лизинга", 0.8, cols=[
+    ("contract_id", FK("leasing_contracts")), ("description", CH(["Седан бизнес-класса", "Тягач седельный", "Экскаватор", "Станок ЧПУ", "Складское помещение"])),
+    ("vin", G(lambda r, i, C, x: vehicle_attrs(r.randrange(1, 10 ** 7))[0], "char(17)", "VIN")), ("reg_plate", PLATE),
+    ("location", ORGADDR), ("insured", BOOL(0.9))])
+T("leasing_payments", "Платежи по лизингу", 3.0, cols=[
+    ("contract_id", FK("leasing_contracts")), ("due_date", DT(2014, 2027)), ("amount", NUM(10000, 900000)), ("paid_at", DT(2014, 2026, null=0.15))])
+T("microloans", "Микрозаймы", 1.5, cols=[
+    ("client_id", FK("fin_clients")), ("amount", NUM(3000, 100000)), ("term_days", INT(7, 365)), ("rate_pct_day", NUM(0.1, 0.8)),
+    ("issued_at", TS(2018, 2026)), ("card_no", CARD), ("status", CH(["погашен", "активен", "просрочен", "продан коллекторам"])),
+    ("workplace", ORG), ("contact_person_fio", FIO), ("contact_person_phone", PHONE)])
+T("microloan_collections", "Взыскание по микрозаймам", 0.8, cols=[
+    ("loan_id", FK("microloans")), ("debtor_fio", FIO), ("debtor_address", ADDR), ("visit_at", TS(2019, 2026)),
+    ("result", CH(["обещание оплаты", "не застали", "отказ", "оплачено"])),
+    ("note", PT("Выезд к должнику {fio} по адресу {addr}. Паспорт {pas}. Тел.: {phone}."))])
+T("pension_accounts", "Пенсионные счета (НПФ)", 1.0, cols=[
+    ("client_id", FK("fin_clients")), ("snils", SNILS), ("contract_no", SEQNO("НПФ")), ("opened_at", DT(2005, 2026)),
+    ("balance", NUM(0, 3000000)), ("successor_fio", FIO), ("successor_passport", PFULL), ("successor_address", ADDR)])
+T("pension_contributions", "Пенсионные взносы", 4.0, cols=[
+    ("account_id", FK("pension_accounts")), ("period", DT(2010, 2026)), ("amount", NUM(500, 60000)),
+    ("source", CH(["работодатель", "личный взнос", "софинансирование", "доход от инвестирования"]))])
+T("fin_counterparties", "Контрагенты (юрлица)", fixed=1500, cols=[
+    ("name", ORG), ("inn", INN_ORG), ("kpp", KPP), ("ogrn", OGRN), ("director_fio", FIO), ("legal_address", ORGADDR),
+    ("bank_account", ACC("40702", None)), ("bic", BIC)])
+T("gl_entries", "Бухгалтерские проводки", 4.0, cols=[
+    ("debit_acc", CH(["20", "26", "51", "57", "58", "60", "62", "76", "91"])), ("credit_acc", CH(["20", "26", "51", "57", "58", "60", "62", "76", "91"])),
+    ("amount", NUM(100, 50000000)), ("posted_at", DT(2018, 2026)), ("counterparty_id", FK("fin_counterparties", null=0.5)),
+    ("description", PT(["Поступление от клиента {fio}, ИНН {inn}", "Выплата страхового возмещения {fio}, карта {card}", "Комиссия за обслуживание"]))])
+T("fin_payroll", "Зарплатная ведомость", 1.5, cols=[
+    ("employee_id", FK("fin_employees")), ("period", DT(2018, 2026)), ("gross", NUM(50000, 450000)), ("net", NUM(43000, 390000)), ("card_no", CARD)])
+T("client_requests", "Обращения клиентов", 1.2, cols=[
+    ("client_id", FK("fin_clients")), ("created_at", TS(2018, 2026)), ("channel", CH(CHANNELS)),
+    ("subject", CH(["Вывод средств", "Налоговый вычет по ИИС", "Страховая выплата", "Досрочное погашение", "Смена паспортных данных", "Жалоба"])),
+    ("body", PT("Я, {fio}, паспорт {pas}, проживаю по адресу {addr}. Прошу рассмотреть обращение. Телефон {phone}, e-mail {email}.")),
+    ("status", CH(["open", "in_progress", "closed", "closed"]))])
+T("fin_app_users", "Пользователи мобильного приложения", 1.0, cols=[
+    ("client_id", FK("fin_clients")), ("login", LOGIN), ("email", EMAIL), ("phone", PHONE), ("password_hash", PWDH),
+    ("device_imei", IMEI), ("registered_at", TS(2018, 2026))])
+T("fin_app_sessions", "Сессии мобильного приложения", 3.0, cols=[
+    ("user_id", FK("fin_app_users")), ("started_at", TS(2023, 2026)), ("ip_address", IP),
+    ("device_model", CH(["Pixel 7", "iPhone 14", "Galaxy S23", "Redmi Note 12"])), ("lat", LAT), ("lon", LON)])
+
+# ================================== БАНК ===================================
+theme("bank")
+D("bank_products", "Банковские продукты", ["Текущий счёт", "Зарплатная карта", "Кредитная карта", "Потребительский кредит", "Автокредит",
+                                           "Ипотека", "Вклад «Надёжный»", "Вклад «Доходный»", "Накопительный счёт", "Расчётный счёт юрлица"])
+D("transaction_types", "Типы операций", ["Перевод между своими счетами", "Перевод клиенту банка", "Перевод в другой банк", "Пополнение наличными",
+                                        "Снятие наличных", "Оплата услуг", "Зачисление зарплаты", "Погашение кредита", "Начисление процентов", "Комиссия"])
+D("mcc_codes", "Коды категорий торговых точек (MCC)", MCC)
+D("loan_purposes", "Цели кредитования", ["Ремонт", "Покупка автомобиля", "Покупка жилья", "Образование", "Лечение", "Рефинансирование", "Отпуск", "Бизнес"])
+T("bank_branches", "Отделения банка", fixed=120, cols=[
+    ("name", G(lambda r, i, C, x: f"Дополнительный офис №{i}")), ("city", CITY), ("address", ORGADDR), ("phone", PHONE),
+    ("bic", BIC), ("opened_at", DT(1995, 2025))])
+T("atms", "Банкоматы", fixed=800, cols=[
+    ("branch_id", FK("bank_branches")), ("serial_no", SEQNO("ATM")), ("city", CITY), ("address", ORGADDR),
+    ("installed_at", DT(2008, 2026)), ("status", CH(["работает", "работает", "работает", "нет наличных", "неисправен"]))])
+T("bank_employees", "Сотрудники банка", 0.3, cols=[
+    ("last_name", LN), ("first_name", FN), ("middle_name", MN), ("birth_date", BIRTH(1960, 2004)), ("passport_series", PSER), ("passport_no", PNUM),
+    ("inn", INN), ("snils", SNILS), ("address", ADDR), ("phone", PHONE), ("email", EMAIL), ("branch_id", FK("bank_branches")),
+    ("position", CH(BANK_POSITIONS)), ("hired_at", DT(2005, 2026)), ("salary", INT(45000, 400000))])
+T("bank_clients", "Клиенты банка (физлица)", 3.0, cols=[
+    ("last_name", LN), ("first_name", FN), ("middle_name", MN), ("gender", SEX), ("birth_date", BIRTH()), ("birth_place", BIRTHPLACE),
+    ("citizenship", CH(["РФ", "РФ", "РФ", "РФ", "Беларусь", "Казахстан"])), ("inn", INN), ("snils", SNILS), ("phone", PHONE), ("email", EMAIL),
+    ("reg_address", ADDR), ("fact_address", G(lambda r, i, C, x: address(r)[0], "text", "Адрес")),
+    ("segment", CH(["массовый", "массовый", "премиальный", "зарплатный", "пенсионный"])), ("branch_id", FK("bank_branches")),
+    ("risk_level", CH(["низкий", "низкий", "средний", "высокий"])), ("created_at", TS(2005, 2026)), ("updated_at", TS(2023, 2026))])
+T("client_documents", "Документы, удостоверяющие личность", 2.5, cols=[
+    ("client_id", FK("bank_clients")), ("doc_type", CH(["Паспорт РФ", "Паспорт РФ", "Паспорт РФ", "Загранпаспорт", "Вид на жительство"])),
+    ("series", PSER), ("number_", PNUM), ("issued_by", PISS), ("issue_date", PDATE()),
+    ("dept_code", G(DEPCODE, "varchar(7)", "Паспорт (код подразделения)")), ("valid_till", DT(2026, 2045, null=0.6))])
+T("client_addresses", "Адреса клиентов", 2.0, cols=[
+    ("client_id", FK("bank_clients")), ("kind", CH(["регистрация", "проживание", "почтовый"])), ("address", ADDR), ("city", CITY),
+    ("valid_from", DT(2000, 2026))])
+T("client_contacts", "Контакты клиентов", 2.0, cols=[
+    ("client_id", FK("bank_clients")), ("kind", CH(["мобильный", "рабочий", "доверенное лицо"])), ("phone", PHONE), ("email", EMAIL),
+    ("contact_fio", FIO)])
+T("client_kyc", "Анкеты KYC / ПОД/ФТ (115-ФЗ)", 1.5, cols=[
+    ("client_id", FK("bank_clients")), ("source_of_funds", CH(["заработная плата", "пенсия", "предпринимательство", "наследство", "продажа имущества"])),
+    ("pep", BOOL(0.01)), ("employer", ORG), ("position", CH(POSITIONS)), ("monthly_income", INT(20000, 900000)),
+    ("questionnaire", PT("Анкета клиента {fio}, {bd} г.р., паспорт {pas}, адрес регистрации: {addr}. ИНН {inn}, СНИЛС {snils}. Тел. {phone}.")),
+    ("checked_at", TS(2015, 2026)), ("officer_id", FK("bank_employees"))])
+T("legal_entities", "Клиенты-юрлица", 0.5, cols=[
+    ("name", ORG), ("inn", INN_ORG), ("kpp", KPP), ("ogrn", OGRN), ("legal_address", ORGADDR),
+    ("director_fio", FIO), ("director_passport", PFULL), ("accountant_fio", G(lambda r, i, C, x: " ".join(person(r)[:3]), "text", "ФИО (полное)")),
+    ("phone", PHONE), ("branch_id", FK("bank_branches")), ("registered_at", DT(2000, 2026))])
+T("beneficial_owners", "Бенефициарные владельцы юрлиц", 0.3, cols=[
+    ("entity_id", FK("legal_entities")), ("owner_fio", FIO), ("birth_date", BIRTH()), ("passport", PFULL), ("address", ADDR),
+    ("share_pct", NUM(5, 100))])
+T("bank_accounts", "Счета физлиц", 3.0, cols=[
+    ("client_id", FK("bank_clients")), ("account_no", ACC("40817")), ("currency", CH(["RUB", "RUB", "RUB", "RUB", "USD", "EUR", "CNY"])),
+    ("product_id", FK("bank_products")), ("opened_at", DT(2005, 2026)), ("closed_at", DT(2015, 2026, null=0.85)),
+    ("balance", NUM(0, 5000000)), ("status", CH(["открыт", "открыт", "открыт", "закрыт", "арестован"]))])
+T("corporate_accounts", "Расчётные счета юрлиц", 0.6, cols=[
+    ("entity_id", FK("legal_entities")), ("account_no", ACC("40702", None)), ("currency", CH(["RUB", "RUB", "USD", "CNY"])),
+    ("opened_at", DT(2000, 2026)), ("balance", NUM(0, 900000000))])
+T("bank_cards", "Банковские карты", 2.5, cols=[
+    ("account_id", FK("bank_accounts")), ("card_no", CARD), ("holder_name", FIOLAT), ("expiry", EXPIRY),
+    ("payment_system", CH(["Мир", "Мир", "Мир", "UnionPay"])), ("card_kind", CH(["дебетовая", "дебетовая", "кредитная", "зарплатная"])),
+    ("issued_at", DT(2015, 2026)), ("status", CH(["активна", "активна", "заблокирована", "перевыпущена"])), ("pin_hash", PWDH)])
+T("card_transactions", "Операции по картам", 14.0, cols=[
+    ("card_id", FK("bank_cards")), ("ts", TS(2022, 2026)), ("amount", NUM(10, 300000)), ("currency", CH(["RUB", "RUB", "RUB", "RUB", "USD", "EUR"])),
+    ("mcc_id", FK("mcc_codes")), ("merchant", CH(MERCHANTS)), ("city", CITY), ("auth_code", G(lambda r, i, C, x: digits(r, 6), "varchar(6)")),
+    ("status", CH(["успешно", "успешно", "успешно", "отклонено", "возврат"]))])
+T("account_transactions", "Операции по счетам", 10.0, cols=[
+    ("account_id", FK("bank_accounts")), ("ts", TS(2020, 2026)), ("amount", NUM(10, 2000000)), ("direction", CH(["debit", "credit"])),
+    ("type_id", FK("transaction_types")), ("counterparty_name", FIO), ("counterparty_account", ACCT),
+    ("purpose", PT(["Перевод от {fio} по номеру телефона {phone}", "Перевод собственных средств", "Оплата по договору, плательщик {short}",
+                    "Возврат долга {fio}", "Зачисление заработной платы"])), ("balance_after", NUM(0, 5000000))])
+T("sbp_transfers", "Переводы через СБП", 4.0, cols=[
+    ("sender_account_id", FK("bank_accounts")), ("recipient_phone", PHONE), ("recipient_fio", SHORTFIO), ("recipient_bank", CH(BANKS)),
+    ("amount", NUM(10, 300000)), ("ts", TS(2021, 2026)), ("status", CH(["выполнен", "выполнен", "отклонён"])),
+    ("message", CH(["", "За обед", "Долг", "На подарок", "Аренда", "Спасибо!"], null=0.5))])
+T("payment_orders", "Платёжные поручения юрлиц", 2.0, cols=[
+    ("corp_account_id", FK("corporate_accounts")), ("doc_no", SEQNO("ПП")), ("ts", TS(2018, 2026)), ("amount", NUM(1000, 90000000)),
+    ("payee_name", ORG), ("payee_inn", INN_ORG), ("payee_account", ACC("40702", None)), ("payee_bic", BIC),
+    ("purpose", PT(["Оплата по счёту №{inn}", "Заработная плата за месяц, {fio}, счёт {card}", "Возмещение подотчётных сумм {short}"]))])
+T("loan_applications", "Кредитные заявки", 1.5, cols=[
+    ("client_id", FK("bank_clients")), ("product_id", FK("bank_products")), ("amount", NUM(30000, 15000000)), ("term_months", INT(6, 360)),
+    ("purpose_id", FK("loan_purposes")), ("monthly_income", INT(20000, 900000)), ("employer", ORG), ("applicant_phone", PHONE),
+    ("created_at", TS(2015, 2026)), ("decision", CH(["одобрено", "отказ", "на рассмотрении"])), ("score", INT(300, 900))])
+T("credit_scoring", "Запросы в бюро кредитных историй", 1.5, cols=[
+    ("application_id", FK("loan_applications")), ("bureau", CH(CREDIT_BUREAUS)), ("score", INT(300, 900)), ("requested_at", TS(2015, 2026)),
+    ("request_payload", PII_JSON("fio", "bd", "pas", "addr", "inn", "snils"))])
+T("loans", "Кредитные договоры", 1.2, cols=[
+    ("client_id", FK("bank_clients")), ("application_id", FK("loan_applications")), ("contract_no", SEQNO("КД")),
+    ("amount", NUM(30000, 15000000)), ("rate_pct", NUM(5, 35)), ("issued_at", DT(2012, 2026)), ("maturity", AFTER("issued_at", 180, 10950)),
+    ("loan_account", ACC("45507")), ("status", CH(["действует", "действует", "погашен", "просрочен"]))])
+T("loan_payments", "Платежи по кредитам", 6.0, cols=[
+    ("loan_id", FK("loans")), ("due_date", DT(2012, 2027)), ("paid_at", DT(2012, 2026, null=0.1)), ("principal", NUM(500, 300000)),
+    ("interest", NUM(50, 150000)), ("overdue_days", CH([0, 0, 0, 0, 0, 0, 0, 3, 15, 45, 120], "int"))])
+T("mortgages", "Ипотечные договоры", 0.4, cols=[
+    ("loan_id", FK("loans")), ("property_address", ADDR),
+    ("cadastral_no", G(lambda r, i, C, x: f"{r.randrange(1, 90):02d}:{r.randrange(1, 99):02d}:{digits(r, 7)}:{r.randrange(1, 9999)}", "varchar(24)")),
+    ("property_value", NUM(1500000, 60000000)), ("appraiser", ORG), ("co_borrower_fio", FIO)])
+T("collaterals", "Залоговое имущество", 0.4, cols=[
+    ("loan_id", FK("loans")), ("kind", CH(["автомобиль", "квартира", "земельный участок", "депозит"])), ("value", NUM(100000, 50000000)),
+    ("description", PT("Залог. Собственник {fio}, паспорт {pas}, адрес регистрации: {addr}."))])
+T("guarantors", "Поручители по кредитам", 0.3, cols=[
+    ("loan_id", FK("loans")), ("last_name", LN), ("first_name", FN), ("middle_name", MN), ("birth_date", BIRTH()),
+    ("passport_series", PSER), ("passport_no", PNUM), ("address", ADDR), ("phone", PHONE)])
+T("deposits", "Вклады", 1.0, cols=[
+    ("client_id", FK("bank_clients")), ("account_id", FK("bank_accounts")), ("contract_no", SEQNO("ДВ")), ("amount", NUM(10000, 30000000)),
+    ("rate_pct", NUM(3, 22)), ("opened_at", DT(2012, 2026)), ("term_days", CH([91, 181, 367, 548, 730, 1095], "int")), ("capitalization", BOOL(0.6)),
+    ("heir_fio", G(lambda r, i, C, x: " ".join(person(r)[:3]) if r.random() < 0.3 else None, "text", "ФИО (полное)"))])
+T("overdue_collections", "Работа с просроченной задолженностью", 0.6, cols=[
+    ("loan_id", FK("loans")), ("debtor_fio", FIO), ("debtor_phone", PHONE), ("debtor_address", ADDR), ("overdue_amount", NUM(1000, 3000000)),
+    ("contacted_at", TS(2016, 2026)), ("result", CH(["обещание оплаты", "не дозвонились", "отказ", "реструктуризация"])),
+    ("note", PT("Звонок {fio} по тел. {phone}. Сверены паспортные данные {pas}. Адрес для претензии: {addr}."))])
+T("online_banking_users", "Пользователи интернет-банка", 1.5, cols=[
+    ("client_id", FK("bank_clients")), ("login", LOGIN), ("phone", PHONE), ("email", EMAIL), ("password_hash", PWDH),
+    ("registered_at", TS(2012, 2026)), ("last_login_ip", IP)])
+T("online_banking_sessions", "Сессии интернет-банка", 5.0, cols=[
+    ("user_id", FK("online_banking_users")), ("started_at", TS(2023, 2026)), ("ip_address", IP),
+    ("device", CH(["Android", "iOS", "Windows", "macOS"])), ("lat", LAT), ("lon", LON)])
+T("bank_complaints", "Обращения клиентов банка", 1.2, cols=[
+    ("client_id", FK("bank_clients")), ("channel", CH(CHANNELS)), ("created_at", TS(2016, 2026)),
+    ("subject", CH(["Списание без согласия", "Блокировка карты", "Ошибочный перевод", "Начисление процентов", "Смена паспорта", "Мошенничество"])),
+    ("body", PT("Я, {fio}, паспорт {pas}, проживаю: {addr}. По карте {card} прошло списание, которое я не совершал(а). Тел. {phone}.")),
+    ("status", CH(["open", "in_progress", "closed", "closed"]))])
+T("bank_calls", "Звонки в контакт-центр банка", 2.0, cols=[
+    ("client_id", FK("bank_clients")), ("phone", PHONE), ("operator_id", FK("bank_employees")), ("started_at", TS(2020, 2026)),
+    ("duration_s", INT(15, 2400)),
+    ("transcript", PT(["Оператор: Назовите ФИО и кодовое слово. Клиент: {fio}. Оператор: Дата рождения? Клиент: {bd}. Паспорт {pas}.",
+                       "Клиент {short}: заблокируйте карту {card}. Оператор: Подтвердите адрес регистрации. Клиент: {addr}."]))])
+T("aml_alerts", "Подозрительные операции (115-ФЗ)", 0.4, cols=[
+    ("transaction_id", FK("account_transactions")), ("client_id", FK("bank_clients")),
+    ("rule", CH(["Транзитные операции", "Обналичивание", "Дробление платежей", "Операции с высокорисковыми странами", "Нетипичный объём"])),
+    ("amount", NUM(100000, 50000000)), ("created_at", TS(2018, 2026)), ("officer_id", FK("bank_employees")),
+    ("comment", PT("Клиент {fio}, паспорт {pas}, адрес {addr}: запрошены документы об источнике средств."))])
+T("safe_deposit_boxes", "Аренда банковских ячеек", 0.1, cols=[
+    ("client_id", FK("bank_clients")), ("branch_id", FK("bank_branches")), ("box_no", INT(1, 900)), ("rented_from", DT(2010, 2026)),
+    ("rented_to", AFTER("rented_from", 30, 1095)), ("trustee_fio", FIO)])
+T("powers_of_attorney", "Доверенности", 0.3, cols=[
+    ("client_id", FK("bank_clients")), ("trustee_fio", FIO), ("trustee_passport", PFULL), ("trustee_address", ADDR),
+    ("issued_at", DT(2015, 2026)), ("valid_till", AFTER("issued_at", 30, 1825)),
+    ("notary", G(lambda r, i, C, x: f"Нотариус {r.choice(SUR_M)} {r.choice(M_NAMES)[0][0]}.{r.choice(M_NAMES)[0][0]}.", "text"))])
+
+
 # ======================= ТРИ КАТЕГОРИИ ПДн В КОММЕНТАРИЯХ ====================
 PII_CATEGORIES = ("ФИО", "Адрес", "Паспорт")
 
@@ -751,29 +1042,48 @@ def build_wide(count, cmin, cmax, seed):
 
 
 # ================================ МОДЕЛЬ ====================================
+def themes_of(opts):
+    """Выбранные тематики. Старый параметр base=True (без themes) означает «Производство»."""
+    th = opts.get("themes")
+    if th is None:
+        th = ["manufacturing"] if opts.get("base", True) else []
+    return [t for t in THEMES if t in th]
+
+
+def themes_info():
+    out = []
+    for k, (label, desc) in THEMES.items():
+        ts = [s for s in TABLES.values() if s["theme"] == k]
+        out.append({"id": k, "label": label, "description": desc, "tables": len(ts),
+                    "pii_columns": sum(1 for s in ts for _, g in s["cols"] if pii_of(g.pii))})
+    return out
+
+
 class Model:
-    """Набор таблиц для генерации: базовая модель (~100 таблиц) и/или широкие таблицы."""
+    """Набор таблиц для генерации: тематики (производство, финансы, банк) и/или широкие таблицы."""
 
     def __init__(self, opts):
         self.opts = opts
-        self.tables = {}  # name -> {comment, cols, rows, base}
-        if opts.get("base", True):
-            for t, s in TABLES.items():
-                self.tables[t] = {"comment": s["comment"], "cols": s["cols"], "rows": 0, "base": True, "w": s["w"], "fixed": s["fixed"]}
+        self.themes = themes_of(opts)
+        self.tables = {}  # name -> {comment, cols, rows, base, theme}
+        for t, s in TABLES.items():
+            if s["theme"] in self.themes:
+                self.tables[t] = {"comment": s["comment"], "cols": s["cols"], "rows": 0, "base": True, "w": s["w"],
+                                  "fixed": s["fixed"], "theme": s["theme"]}
         for name, comment, cols in build_wide(opts.get("wide_count", 0), opts.get("wide_cols_min", 30),
                                               opts.get("wide_cols_max", 40), opts.get("seed", 42)):
-            self.tables[name] = {"comment": comment, "cols": cols, "rows": int(opts.get("wide_rows", 10000)), "base": False}
+            self.tables[name] = {"comment": comment, "cols": cols, "rows": int(opts.get("wide_rows", 10000)), "base": False, "theme": "wide"}
         self.counts = {}
         self._plan()
 
     def _plan(self):
-        base = {t: s for t, s in self.tables.items() if s["base"]}
-        if base:
-            C = {t: (s["fixed"] or 1000) for t, s in TABLES.items()}
-            mb = float(self.opts.get("target_mb", 50))
-            avg = {t: self.row_bytes(t, C) for t in base}
-            wsum = sum(s["w"] for s in base.values())
-            total = mb * 1024 ** 2
+        # объём делится поровну между выбранными тематиками, внутри тематики — по весам таблиц
+        C = {t: (s["fixed"] or 1000) for t, s in TABLES.items()}
+        total = float(self.opts.get("target_mb", 50)) * 1024 ** 2 / max(1, len(self.themes))
+        for th in self.themes:
+            base = {t: s for t, s in self.tables.items() if s["theme"] == th}
+            avg = {t: self.row_bytes(t, C) for t in base if not base[t]["fixed"]}
+            wsum = sum(s["w"] for s in base.values()) or 1
             for t, s in base.items():
                 s["rows"] = s["fixed"] or max(50, int(total * s["w"] / wsum / avg[t]))
         self.counts = {t: s["rows"] for t, s in self.tables.items()}
@@ -807,6 +1117,7 @@ class Model:
         out = []
         for t, s in self.tables.items():
             out.append({"table": t, "comment": s["comment"], "rows": s["rows"], "columns": len(s["cols"]), "wide": not s["base"],
+                        "theme": THEMES[s["theme"]][0] if s["theme"] in THEMES else "Широкие таблицы",
                         "pii": sum(1 for _, g in s["cols"] if pii_of(g.pii, self.opts.get("pii_mode", "three")))})
         est = sum(self.row_bytes(t) * s["rows"] for t, s in self.tables.items() if s["rows"])
         return {"tables": out, "rows": sum(s["rows"] for s in self.tables.values()), "est_bytes": int(est)}

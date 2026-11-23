@@ -110,6 +110,8 @@ class Job:
         names = list(m.tables)
         self.tables_total = len(names)
         self.rows_total = sum(s["rows"] for s in m.tables.values())
+        if m.themes:
+            self.log("Тематики: " + ", ".join(model.THEMES[t][0] for t in m.themes))
         self.log(f"Таблиц: {len(names)} (широких: {sum(1 for s in m.tables.values() if not s['base'])}); строк: {self.rows_total:,}".replace(",", " "))
 
         existing = {t["name"].lower() for t in db.tables()}
@@ -196,7 +198,7 @@ class Job:
                 db.analyze(t)
             except Exception as ex:
                 self.log(f"Статистика {t}: {ex}")
-        if o.get("pg_objects") and kind == "postgresql" and o.get("base", True):
+        if o.get("pg_objects") and kind == "postgresql" and "manufacturing" in m.themes:
             self.phase = "Объекты БД (функции, представления, триггеры)"
             sql = open(os.path.join(HERE, "sql", "pg_objects.sql"), encoding="utf-8").read()
             sch = db.schema

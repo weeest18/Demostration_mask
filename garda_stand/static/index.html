@@ -244,8 +244,8 @@ async function refreshViewer() {
 PAGES.generate = () => {
   const o = ls.get("gen.opts", {});
   $("#main").innerHTML = `<h1>Генерация БД с персональными данными</h1>
-  <p class="lead">Синтетическая база промышленного предприятия: ~100 связанных таблиц (HR, клиенты, продажи, сервис, производство, телематика)
-  и, по желанию, «широкие» таблицы на 30–40 колонок. Все данные вымышленные. Колонки с ПДн помечаются комментариями
+  <p class="lead">Синтетическая база одной или нескольких тематик — <b>производство</b> (автозавод), <b>финансы</b> (брокер, страхование, лизинг, МФО, НПФ)
+  и <b>банк</b> (клиенты, KYC, счета, карты, операции, кредиты, вклады) — и, по желанию, «широкие» таблицы на 30–40 колонок. Все данные вымышленные. Колонки с ПДн помечаются комментариями
   <span class="chip raw">ПДн: ФИО</span> <span class="chip raw">ПДн: Адрес</span> <span class="chip raw">ПДн: Паспорт</span>,
   эталонный перечень записывается в таблицу <span class="mono">pii_catalog</span>.</p>
   <div class="grid2">
@@ -256,9 +256,10 @@ PAGES.generate = () => {
       <div class="row" style="margin-top:10px"><button class="btn" id="g-test">Проверить подключение</button></div><div id="g-testmsg"></div>
     </div></section>
     <section class="panel"><div class="hd"><h2>Объём и состав</h2></div><div class="pad">
-      <label class="check"><input type="checkbox" id="g-base" checked><span><b>Базовая модель предприятия</b> (~100 связанных таблиц, справочники, свободный текст с ПДн)</span></label>
-      <div class="form" style="margin:6px 0 4px 24px">
-        <label>Объём данных</label><div class="inl"><input type="number" id="g-mb" min="1" step="1" value="50"> МБ
+      <h3 style="margin-top:0">Тематика БД</h3>
+      <div id="g-themes"></div>
+      <div class="form" style="margin:6px 0 4px 0">
+        <label>Объём данных<br><span class="muted small">делится поровну между тематиками</span></label><div class="inl"><input type="number" id="g-mb" min="1" step="1" value="50"> МБ
           <span class="seg" id="g-mbq"><button data-mb="10">10 МБ</button><button data-mb="100">100 МБ</button><button data-mb="1024">1 ГБ</button><button data-mb="10240">10 ГБ</button><button data-mb="102400">100 ГБ</button></span></div>
       </div>
       <h3>Широкие таблицы (30–40 колонок)</h3>
@@ -277,7 +278,7 @@ PAGES.generate = () => {
         <div class="full">
           <label class="check"><input type="checkbox" id="g-pk" checked><span>Первичные ключи по id<small>в ClickHouse — ORDER BY id</small></span></label>
           <label class="check"><input type="checkbox" id="g-fk"><span>Внешние ключи между таблицами базовой модели<small>создаются без проверки строк (NOT VALID / NOCHECK / NOVALIDATE); кроме Greenplum и ClickHouse</small></span></label>
-          <label class="check"><input type="checkbox" id="g-obj"><span>Функции, процедуры, представления и триггеры<small>только PostgreSQL</small></span></label>
+          <label class="check"><input type="checkbox" id="g-obj"><span>Функции, процедуры, представления и триггеры<small>только PostgreSQL и тематика «Производство»</small></span></label>
         </div></div></details>
     </div></section>
   </div>
@@ -285,14 +286,17 @@ PAGES.generate = () => {
     <div class="pad" id="g-planbox"><span class="muted">Нажмите «Рассчитать», чтобы увидеть число таблиц, строк и примерный объём.</span></div></section>
   <section class="panel" id="g-jobp" hidden><div class="hd"><h2>Выполнение</h2><span class="grow"></span><span id="g-jobst"></span><button class="btn danger sm" id="g-cancel">Остановить</button></div><div class="pad" id="g-job"></div></section>`;
   const getConn = connForm($("#g-conn"), "gen");
+  const selThemes = o.themes || (o.base === false ? [] : ["manufacturing"]);
+  $("#g-themes").innerHTML = S.themes.map(t => `<label class="check"><input type="checkbox" name="g-theme" value="${t.id}" ${selThemes.includes(t.id) ? "checked" : ""}>
+    <span><b>${esc(t.label)}</b> <span class="muted small">— ${t.tables} таблиц, ${t.pii_columns} колонок ФИО/адрес/паспорт</span><small>${esc(t.description)}</small></span></label>`).join("");
   const v = (id, val) => { if (val != null) $(id).type === "checkbox" ? ($(id).checked = val) : ($(id).value = val); };
-  v("#g-base", o.base); v("#g-mb", o.target_mb); v("#g-wn", o.wide_count); v("#g-wmin", o.wide_cols_min); v("#g-wmax", o.wide_cols_max);
+  v("#g-mb", o.target_mb); v("#g-wn", o.wide_count); v("#g-wmin", o.wide_cols_min); v("#g-wmax", o.wide_cols_max);
   v("#g-wrows", o.wide_rows); v("#g-workers", o.workers); v("#g-seed", o.seed); v("#g-pk", o.pk); v("#g-fk", o.fk); v("#g-obj", o.pg_objects);
   v("#g-recreate", o.recreate); v("#g-createdb", o.create_db);
   if (o.pii_mode) $$("[name=g-pii]").forEach(r => r.checked = r.value === o.pii_mode);
   $$("#g-mbq button").forEach(b => b.onclick = () => { $("#g-mb").value = b.dataset.mb; });
   const opts = () => {
-    const x = {base: $("#g-base").checked, target_mb: +$("#g-mb").value, wide_count: +$("#g-wn").value, wide_cols_min: +$("#g-wmin").value,
+    const x = {themes: $$("[name=g-theme]:checked").map(c => c.value), target_mb: +$("#g-mb").value, wide_count: +$("#g-wn").value, wide_cols_min: +$("#g-wmin").value,
       wide_cols_max: +$("#g-wmax").value, wide_rows: +$("#g-wrows").value, workers: +$("#g-workers").value, seed: +$("#g-seed").value,
       pii_mode: $("[name=g-pii]:checked").value, pk: $("#g-pk").checked, fk: $("#g-fk").checked, pg_objects: $("#g-obj").checked,
       recreate: $("#g-recreate").checked, create_db: $("#g-createdb").checked};
@@ -311,8 +315,8 @@ PAGES.generate = () => {
       box.innerHTML = `<div class="stats"><div class="stat"><b>${r.tables.length}</b><span>таблиц${wide.length ? `, из них широких: ${wide.length}` : ""}</span></div>
         <div class="stat"><b>${fmt(r.rows)}</b><span>строк</span></div><div class="stat"><b>≈ ${fsize(r.est_bytes)}</b><span>данных (в CSV; на диске СУБД обычно больше)</span></div>
         <div class="stat"><b>${pii}</b><span>колонок с комментарием ПДн</span></div></div>
-        <details><summary>Таблицы</summary><div class="plan"><table class="dt"><thead><tr><th>Таблица</th><th>Описание</th><th class="num">Колонок</th><th class="num">ПДн</th><th class="num">Строк</th></tr></thead><tbody>
-        ${r.tables.map(t => `<tr><td class="mono">${esc(t.table)}</td><td>${esc(t.comment)}</td><td class="num">${t.columns}</td><td class="num">${t.pii || ""}</td><td class="num">${fmt(t.rows)}</td></tr>`).join("")}
+        <details><summary>Таблицы</summary><div class="plan"><table class="dt"><thead><tr><th>Тематика</th><th>Таблица</th><th>Описание</th><th class="num">Колонок</th><th class="num">ПДн</th><th class="num">Строк</th></tr></thead><tbody>
+        ${r.tables.map(t => `<tr><td class="nw">${esc(t.theme)}</td><td class="mono">${esc(t.table)}</td><td>${esc(t.comment)}</td><td class="num">${t.columns}</td><td class="num">${t.pii || ""}</td><td class="num">${fmt(t.rows)}</td></tr>`).join("")}
         </tbody></table></div></details>`;
     } catch (e) { msg(box, esc(e.message), "err"); }
   };
@@ -614,7 +618,7 @@ function renderReport(R) {
 /* ------------------------------------------------------------------ старт */
 (async () => {
   S.gridMode = ls.get("gridMode", "hl");
-  try { [S.dialects, S.presets] = await Promise.all([api("dialects"), api("presets")]); } catch (e) { $("#main").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  try { [S.dialects, S.presets, S.themes] = await Promise.all([api("dialects"), api("presets"), api("themes")]); } catch (e) { $("#main").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   await refreshViewer();
   const route = () => { const [p, arg] = location.hash.slice(1).split("/"); go(PAGES[p] ? p : "generate", arg ? decodeURIComponent(arg) : undefined); };
   window.addEventListener("hashchange", route);

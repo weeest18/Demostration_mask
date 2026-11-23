@@ -216,7 +216,8 @@ def conn_params(c):
 
 def gen_opts(o):
     o = o or {}
-    out = {"base": bool(o.get("base", True)), "target_mb": float(o.get("target_mb") or 50),
+    themes = model.themes_of(o)
+    out = {"themes": themes, "base": bool(themes), "target_mb": float(o.get("target_mb") or 50),
            "wide_count": p_int(o, "wide_count", 0, 0, 500), "wide_cols_min": p_int(o, "wide_cols_min", 30, 15, 200),
            "wide_cols_max": p_int(o, "wide_cols_max", 40, 15, 200), "wide_rows": p_int(o, "wide_rows", 10000, 1, 2_000_000_000),
            "workers": p_int(o, "workers", min(8, os.cpu_count() or 4), 1, 32), "seed": p_int(o, "seed", 42),
@@ -228,7 +229,7 @@ def gen_opts(o):
     if out["wide_cols_max"] < out["wide_cols_min"]:
         out["wide_cols_max"] = out["wide_cols_min"]
     if not out["base"] and not out["wide_count"]:
-        raise ApiError(400, "Нечего генерировать: включите базовую модель или задайте широкие таблицы")
+        raise ApiError(400, "Нечего генерировать: выберите тематику или задайте широкие таблицы")
     return out
 
 
@@ -236,6 +237,11 @@ def gen_opts(o):
 @api("dialects")
 def r_dialects(p):
     return dialects.available()
+
+
+@api("themes")
+def r_themes(p):
+    return model.themes_info()
 
 
 @api("presets")
