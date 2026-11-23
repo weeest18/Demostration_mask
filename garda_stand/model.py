@@ -8,7 +8,7 @@
 date, timestamp, boolean, float8, inet, jsonb); dialects.py переводит их в типы конкретной СУБД.
 Метки ПДн сведены к трём категориям: ФИО, Адрес, Паспорт (см. PII_MAP).
 """
-import csv, hashlib, io, json, random
+import csv, functools, hashlib, io, json, random
 from datetime import date, datetime, timedelta
 
 # =============================== справочники ================================
@@ -953,19 +953,32 @@ T("powers_of_attorney", "Доверенности", 0.3, cols=[
 # ============================= ИНТЕРНЕТ-МАГАЗИН ============================
 theme("ecommerce")
 SHOP_BRANDS = ["Альфа", "Вега", "Норд", "Полюс", "Сфера", "ТехноЛайн", "Уют", "Стиль", "Зенит", "Аврора", "Космос", "Радуга"]
-SHOP_GOODS = {
-    "Электроника": ["Смартфон", "Наушники беспроводные", "Планшет", "Умные часы", "Power bank", "Ноутбук"],
-    "Бытовая техника": ["Пылесос", "Чайник", "Микроволновая печь", "Кофемашина", "Утюг", "Блендер"],
-    "Одежда": ["Футболка", "Джинсы", "Куртка", "Худи", "Платье", "Рубашка"],
-    "Обувь": ["Кроссовки", "Ботинки", "Туфли", "Сандалии", "Кеды"],
-    "Детские товары": ["Коляска", "Конструктор", "Автокресло", "Кукла", "Подгузники"],
-    "Книги": ["Роман", "Учебник", "Детская книга", "Комикс", "Справочник"],
-    "Продукты": ["Кофе в зёрнах", "Чай листовой", "Шоколад", "Оливковое масло", "Мёд"],
-    "Красота и здоровье": ["Шампунь", "Крем для лица", "Зубная щётка", "Парфюм", "Витамины"],
-    "Спорт и отдых": ["Велосипед", "Гантели", "Палатка", "Коврик для йоги", "Самокат"],
-    "Дом и сад": ["Постельное бельё", "Сковорода", "Набор инструментов", "Лампа", "Садовый шланг"],
-    "Зоотовары": ["Корм для кошек", "Корм для собак", "Лежанка", "Когтеточка"],
-    "Автотовары": ["Видеорегистратор", "Автомобильный пылесос", "Коврики в салон", "Зарядное устройство"],
+SHOP_GOODS = {  # категория -> [(товар, цена от, цена до ₽, вес от, вес до кг)]
+    "Электроника": [("Смартфон", 7000, 150000, 0.15, 0.25), ("Наушники беспроводные", 1500, 35000, 0.05, 0.4),
+                    ("Планшет", 9000, 120000, 0.3, 0.7), ("Умные часы", 2500, 60000, 0.04, 0.1),
+                    ("Power bank", 900, 6000, 0.2, 0.5), ("Ноутбук", 30000, 250000, 1.1, 3.0)],
+    "Бытовая техника": [("Пылесос", 4000, 70000, 2.5, 8), ("Чайник", 900, 9000, 0.8, 1.8), ("Микроволновая печь", 5000, 25000, 10, 16),
+                        ("Кофемашина", 15000, 150000, 4, 12), ("Утюг", 1500, 12000, 1, 2.2), ("Блендер", 2000, 15000, 1, 4)],
+    "Одежда": [("Футболка", 500, 4000, 0.15, 0.3), ("Джинсы", 1800, 12000, 0.5, 0.9), ("Куртка", 3500, 35000, 0.8, 2.5),
+               ("Худи", 1500, 9000, 0.4, 0.8), ("Платье", 1500, 15000, 0.2, 0.6), ("Рубашка", 1200, 8000, 0.2, 0.4)],
+    "Обувь": [("Кроссовки", 2500, 20000, 0.6, 1.2), ("Ботинки", 3500, 25000, 1, 2), ("Туфли", 2500, 18000, 0.5, 1),
+              ("Сандалии", 1000, 7000, 0.3, 0.7), ("Кеды", 1500, 9000, 0.5, 1)],
+    "Детские товары": [("Коляска", 12000, 90000, 7, 15), ("Конструктор", 800, 15000, 0.3, 3), ("Автокресло", 5000, 40000, 3, 10),
+                       ("Кукла", 500, 6000, 0.2, 1), ("Подгузники", 900, 3500, 1.5, 4)],
+    "Книги": [("Роман", 350, 1500, 0.3, 0.7), ("Учебник", 500, 3000, 0.4, 1.2), ("Детская книга", 300, 1500, 0.2, 0.8),
+              ("Комикс", 400, 1800, 0.2, 0.6), ("Справочник", 600, 4000, 0.5, 1.5)],
+    "Продукты": [("Кофе в зёрнах", 500, 3500, 0.25, 1), ("Чай листовой", 250, 2500, 0.1, 0.5), ("Шоколад", 80, 600, 0.08, 0.2),
+                 ("Оливковое масло", 600, 2500, 0.5, 1), ("Мёд", 400, 2000, 0.3, 1)],
+    "Красота и здоровье": [("Шампунь", 250, 2500, 0.25, 1), ("Крем для лица", 400, 8000, 0.05, 0.2), ("Зубная щётка", 150, 9000, 0.03, 0.6),
+                           ("Парфюм", 1500, 25000, 0.1, 0.4), ("Витамины", 300, 3000, 0.05, 0.3)],
+    "Спорт и отдых": [("Велосипед", 12000, 120000, 10, 18), ("Гантели", 1000, 12000, 2, 20), ("Палатка", 3000, 40000, 2, 8),
+                      ("Коврик для йоги", 600, 5000, 0.5, 2), ("Самокат", 3000, 40000, 3, 15)],
+    "Дом и сад": [("Постельное бельё", 1500, 12000, 1, 2.5), ("Сковорода", 800, 9000, 0.8, 2.5), ("Набор инструментов", 1500, 25000, 1.5, 12),
+                  ("Лампа", 700, 9000, 0.3, 2), ("Садовый шланг", 600, 5000, 1, 4)],
+    "Зоотовары": [("Корм для кошек", 300, 5000, 0.4, 10), ("Корм для собак", 400, 7000, 1, 15), ("Лежанка", 700, 6000, 0.5, 3),
+                  ("Когтеточка", 500, 8000, 0.8, 12)],
+    "Автотовары": [("Видеорегистратор", 2000, 25000, 0.1, 0.4), ("Автомобильный пылесос", 1500, 8000, 0.8, 2),
+                   ("Коврики в салон", 1200, 9000, 2, 6), ("Зарядное устройство", 1500, 15000, 1, 5)],
 }
 SHOP_CATS = list(SHOP_GOODS)
 SEARCHES = ["смартфон", "наушники беспроводные", "кроссовки мужские", "детская коляска", "кофемашина", "платье летнее",
@@ -977,9 +990,38 @@ def HEX(n, sql=None):
     return G(lambda r, i, C, x: hashlib.md5(f"{i}{r.random()}".encode()).hexdigest()[:n], sql or f"varchar({n})")
 
 
-def _product_name(r, i, C, x):
-    cat = SHOP_CATS[(x["category_id"] - 1) % len(SHOP_CATS)]
-    return f"{r.choice(SHOP_GOODS[cat])} {r.choice(SHOP_BRANDS)} {r.choice('ABCDEKMNPSTX')}{r.randrange(10, 999)}"
+def _nice_price(v):
+    """Цена «как в магазине»: 1 490, 12 990, 349."""
+    if v >= 1000:
+        return float(max(990, int(round(v, -2)) - 10))
+    return float(max(49, int(round(v, -1)) - 1))
+
+
+@functools.lru_cache(maxsize=200_000)
+def product_attrs(pid):
+    """Свойства товара детерминированно по id: (категория 1..N, название, бренд, цена, вес).
+    Нужны, чтобы цены в корзинах, заказах и возвратах совпадали с карточкой товара."""
+    r = random.Random(pid * 7919 + 17)
+    ci = r.randrange(len(SHOP_CATS))
+    noun, plo, phi, wlo, whi = r.choice(SHOP_GOODS[SHOP_CATS[ci]])
+    brand = r.choice(SHOP_BRANDS)
+    name = f"{noun} {brand} {r.choice('ABCDEKMNPSTX')}{r.randrange(10, 999)}"
+    price = _nice_price(plo * (phi / plo) ** r.random())  # лог-равномерно: дешёвых моделей больше
+    return ci + 1, name, brand, price, round(r.uniform(wlo, whi), 2)
+
+
+def _item(iid, C):
+    """Позиция заказа детерминированно по id: (товар, кол-во, цена за штуку)."""
+    return _item_n(iid, C["products"])
+
+
+@functools.lru_cache(maxsize=100_000)
+def _item_n(iid, n_products):
+    pid = (iid * 2654435761) % n_products + 1
+    r = random.Random(iid * 31 + 7)
+    qty = r.choice([1, 1, 1, 1, 1, 2, 2, 3]) if product_attrs(pid)[3] < 30000 else 1
+    disc = r.choice([0, 0, 0, 0.05, 0.1, 0.15])
+    return pid, qty, _nice_price(product_attrs(pid)[3] * (1 - disc))
 
 
 D("shop_categories", "Категории товаров", SHOP_CATS)
@@ -1000,8 +1042,10 @@ T("pickup_points", "Пункты выдачи и постаматы", fixed=2000
     ("kind", CH(["ПВЗ", "ПВЗ", "постамат"])), ("city", CITY), ("address", ORGADDR),
     ("work_hours", CH(["09:00–21:00", "10:00–22:00", "круглосуточно"])), ("opened_at", DT(2018, 2026))])
 T("products", "Товары", 1.5, cols=[
-    ("seller_id", FK("sellers")), ("category_id", FK("shop_categories")), ("sku", SEQNO("SKU")), ("name", G(_product_name)),
-    ("brand", CH(SHOP_BRANDS)), ("price", NUM(99, 250000)), ("weight_kg", NUM(0.05, 40)), ("rating", NUM(1, 5)),
+    ("seller_id", FK("sellers")), ("category_id", G(lambda r, i, C, x: product_attrs(i)[0], "bigint", parent="shop_categories")),
+    ("sku", SEQNO("SKU")), ("name", G(lambda r, i, C, x: product_attrs(i)[1])), ("brand", G(lambda r, i, C, x: product_attrs(i)[2])),
+    ("price", G(lambda r, i, C, x: product_attrs(i)[3], "numeric(14,2)")), ("weight_kg", G(lambda r, i, C, x: product_attrs(i)[4], "numeric(14,2)")),
+    ("rating", G(lambda r, i, C, x: round(r.triangular(2.5, 5, 4.7), 1), "numeric(14,2)")),
     ("created_at", TS(2017, 2026)), ("is_active", BOOL(0.9))])
 T("product_stock", "Остатки товаров на складах", 1.0, cols=[
     ("product_id", FK("products")), ("center_id", FK("fulfillment_centers")), ("qty", INT(0, 3000)), ("updated_at", TS(2025, 2026))])
@@ -1024,19 +1068,22 @@ T("promo_codes", "Промокоды", fixed=1000, cols=[
     ("valid_from", DT(2020, 2026)), ("valid_to", AFTER("valid_from", 7, 120))])
 T("carts", "Корзины", 2.0, cols=[
     ("customer_id", FK("shop_customers")), ("created_at", TS(2022, 2026)), ("updated_at", TS(2024, 2026)),
-    ("items_count", INT(1, 25)), ("total", NUM(99, 400000)), ("abandoned", BOOL(0.4))])
+    ("items_count", INT(1, 12)), ("total", G(lambda r, i, C, x: _nice_price(min(400000, r.lognormvariate(8.3, 1.0))), "numeric(14,2)")), ("abandoned", BOOL(0.4))])
 T("cart_items", "Товары в корзинах", 4.0, cols=[
-    ("cart_id", FK("carts")), ("product_id", FK("products")), ("qty", INT(1, 5)), ("price", NUM(99, 250000))])
+    ("cart_id", FK("carts")), ("product_id", FK("products")), ("qty", G(lambda r, i, C, x: r.choice([1, 1, 1, 2, 3]), "int")),
+    ("price", G(lambda r, i, C, x: product_attrs(x["product_id"])[3], "numeric(14,2)"))])
 T("shop_orders", "Заказы", 4.0, cols=[
     ("customer_id", FK("shop_customers")), ("created_at", TS(2018, 2026)), ("status_id", FK("shop_order_statuses")),
     ("delivery_method_id", FK("delivery_methods")), ("pickup_point_id", FK("pickup_points", null=0.5)),
     ("recipient_fio", FIO), ("recipient_phone", PHONE), ("delivery_address", ADDR), ("promo_code_id", FK("promo_codes", null=0.8)),
-    ("total", NUM(99, 500000)), ("discount", NUM(0, 30000)),
+    ("total", G(lambda r, i, C, x: _nice_price(min(400000, r.lognormvariate(8.3, 1.0))), "numeric(14,2)")), ("discount", G(lambda r, i, C, x: round(x["total"] * r.choice([0, 0, 0, 0.05, 0.1, 0.15]), 2), "numeric(14,2)")),
     ("comment", PT(["Позвонить получателю {short} по номеру {phone}", "Подъезд 2, код домофона {dom}", "Не звонить, оставить у двери", ""], dom=["12", "45К", "103"]))])
 T("shop_order_items", "Позиции заказов", 8.0, cols=[
-    ("order_id", FK("shop_orders")), ("product_id", FK("products")), ("seller_id", FK("sellers")), ("qty", INT(1, 6)), ("price", NUM(99, 250000))])
+    ("order_id", FK("shop_orders")), ("product_id", G(lambda r, i, C, x: _item(i, C)[0], "bigint", parent="products")),
+    ("seller_id", FK("sellers")), ("qty", G(lambda r, i, C, x: _item(i, C)[1], "int")),
+    ("price", G(lambda r, i, C, x: _item(i, C)[2], "numeric(14,2)"))])
 T("shop_payments", "Оплаты заказов", 4.0, cols=[
-    ("order_id", FK("shop_orders")), ("payment_method_id", FK("shop_payment_methods")), ("amount", NUM(99, 500000)), ("paid_at", TS(2018, 2026)),
+    ("order_id", FK("shop_orders")), ("payment_method_id", FK("shop_payment_methods")), ("amount", G(lambda r, i, C, x: _nice_price(min(400000, r.lognormvariate(8.3, 1.0))), "numeric(14,2)")), ("paid_at", TS(2018, 2026)),
     ("card_no", G(lambda r, i, C, x: luhn_card(r) if r.random() < 0.7 else None, "varchar(16)", "Номер банковской карты")),
     ("payer_fio", FIO), ("status", CH(["успешно", "успешно", "успешно", "отклонено", "возврат"])), ("acquirer_txn_id", HEX(24))])
 T("couriers", "Курьеры", 0.1, cols=[
@@ -1049,7 +1096,7 @@ T("deliveries", "Доставки", 3.5, cols=[
     ("handover_note", PT(["Вручено лично {short}", "Вручено по паспорту {pas}, получатель {fio}", "Оставлено у двери, фото отправлено на {phone}"]))])
 T("returns", "Возвраты", 0.8, cols=[
     ("order_id", FK("shop_orders")), ("item_id", FK("shop_order_items")), ("reason", CH(RETURN_REASONS)), ("created_at", TS(2018, 2026)),
-    ("refund_amount", NUM(99, 250000)), ("refund_card", CARD), ("status", CH(["создан", "товар получен", "деньги возвращены", "отказ"])),
+    ("refund_amount", G(lambda r, i, C, x: _item(x["item_id"], C)[1] * _item(x["item_id"], C)[2], "numeric(14,2)")), ("refund_card", CARD), ("status", CH(["создан", "товар получен", "деньги возвращены", "отказ"])),
     ("comment", PT("Возврат оформил {fio}, тел. {phone}. Забрать товар по адресу: {addr}."))])
 T("product_reviews", "Отзывы о товарах", 3.0, cols=[
     ("product_id", FK("products")), ("customer_id", FK("shop_customers")), ("rating", INT(1, 5)), ("created_at", TS(2018, 2026)),
