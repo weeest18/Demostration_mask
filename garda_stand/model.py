@@ -8,7 +8,7 @@
 date, timestamp, boolean, float8, inet, jsonb); dialects.py переводит их в типы конкретной СУБД.
 Метки ПДн сведены к трём категориям: ФИО, Адрес, Паспорт (см. PII_MAP).
 """
-import csv, functools, hashlib, io, json, random
+import bisect, csv, functools, hashlib, io, json, random
 from datetime import date, datetime, timedelta
 
 # =============================== справочники ================================
@@ -331,10 +331,12 @@ def theme(key):
     _THEME[0] = key
 
 
-def T(name, comment, w=0.0, fixed=0, cols=()):
+def T(name, comment, w=0.0, fixed=0, cols=(), derive=None):
+    """derive=(родитель, num, den): строк = строк_родителя * num / den (родитель округляется до кратного den).
+    Используется для дочерних таблиц, чьи строки однозначно вычисляются из id родителя (позиции заказа и т.п.)."""
     if name in TABLES:
         raise ValueError(f"Таблица {name} уже описана в тематике {TABLES[name]['theme']}")
-    TABLES[name] = dict(comment=comment, w=w, fixed=fixed, theme=_THEME[0],
+    TABLES[name] = dict(comment=comment, w=w, fixed=fixed, theme=_THEME[0], derive=derive,
                         cols=[("id", G(lambda r, i, C, x: i, "bigint"))] + list(cols))
 
 
@@ -1024,6 +1026,111 @@ def _item_n(iid, n_products):
     return pid, qty, _nice_price(product_attrs(pid)[3] * (1 - disc))
 
 
+# --- структура заказов и корзин: всё вычисляется из id, поэтому таблицы согласованы при параллельной загрузке ---
+ORDER_B, ORDER_M = 10, 4   # блок из 10 позиций делится на 4 заказа (1–7 позиций в заказе, в среднем 2,5)
+CART_B, CART_M = 6, 2      # блок из 6 позиций делится на 2 корзины
+DELIVERY_FEE = {1: 299.0, 4: 199.0}  # курьер, почта; ПВЗ, постамат, самовывоз — бесплатно
+FREE_DELIVERY_FROM = 3000
+
+
+@functools.lru_cache(maxsize=100_000)
+def _cuts(blk, B, M, salt):
+    r = random.Random(blk * 1_000_003 + salt)
+    return (0, *sorted(r.sample(range(1, B), M - 1)), B)
+
+
+def children(pid, B, M, salt):
+    """id дочерних строк родителя pid (непрерывный диапазон)."""
+    blk, j = divmod(pid - 1, M)
+    c = _cuts(blk, B, M, salt)
+    return range(blk * B + c[j] + 1, blk * B + c[j + 1] + 1)
+
+
+def parent_of(cid, B, M, salt):
+    blk, off = divmod(cid - 1, B)
+    c = _cuts(blk, B, M, salt)
+    return blk * M + bisect.bisect_right(c, off) - 1 + 1
+
+
+def promo_pct(promo_id):
+    return random.Random(promo_id * 97 + 3).choice([5, 10, 10, 15, 15, 20, 25, 30])
+
+
+@functools.lru_cache(maxsize=100_000)
+def _order_n(oid, n_products, n_promos):
+    """Заказ: (способ доставки, статус, промокод, сумма товаров, скидка, доставка, итого, дата оформления)."""
+    r = random.Random(oid * 131 + 5)
+    created = datetime(2018, 1, 1) + timedelta(seconds=r.randrange(275_000_000))
+    method = r.choices([1, 2, 3, 4, 5], [35, 40, 12, 5, 8])[0]
+    status = r.choices([1, 2, 3, 4, 5, 6, 7], [3, 5, 4, 7, 70, 7, 4])[0]
+    promo = r.randrange(1, n_promos + 1) if r.random() < 0.2 else None
+    items_total = round(sum(q * pr for _, q, pr in (_item_n(i, n_products) for i in children(oid, ORDER_B, ORDER_M, 1))), 2)
+    discount = round(items_total * promo_pct(promo) / 100, 2) if promo else 0.0
+    fee = 0.0 if items_total >= FREE_DELIVERY_FROM else DELIVERY_FEE.get(method, 0.0)
+    return method, status, promo, items_total, discount, fee, round(items_total - discount + fee, 2), created
+
+
+def order(oid, C):
+    return _order_n(oid, C["products"], C["promo_codes"])
+
+
+@functools.lru_cache(maxsize=100_000)
+def recipient(oid):
+    """Получатель заказа (одинаковый в заказе и доставке)."""
+    r = random.Random(oid * 7 + 99)
+    ln, fn, mn, _ = person(r)
+    return f"{ln} {fn} {mn}", phone(r), address(r)[0]
+
+
+@functools.lru_cache(maxsize=100_000)
+def _cart_item_n(cid, n_products):
+    r = random.Random(cid * 53 + 11)
+    pid = r.randrange(1, n_products + 1)
+    price = product_attrs(pid)[3]
+    return pid, (r.choice([1, 1, 1, 2, 3]) if price < 30000 else 1), price
+
+
+def cart(cart_id, C):
+    """(кол-во единиц, сумма) корзины."""
+    its = [_cart_item_n(i, C["products"]) for i in children(cart_id, CART_B, CART_M, 2)]
+    return sum(q for _, q, _ in its), round(sum(q * pr for _, q, pr in its), 2)
+
+
+def return_item(rid, C):
+    """Позиция для возврата: берём только из доставленных заказов (статус «Доставлен» или «Возврат»)."""
+    n = C["shop_order_items"]
+    for k in range(200):
+        iid = (rid * 2246822519 + k * 40503 + 3) % n + 1
+        if order(parent_of(iid, ORDER_B, ORDER_M, 1), C)[1] in (5, 7):
+            return iid
+    return iid
+
+
+def product_seller(pid, C):
+    return random.Random(pid * 13 + 1).randrange(1, C["sellers"] + 1)
+
+
+def short_name(fio):
+    ln, fn, mn = fio.split()
+    return f"{ln} {fn[0]}.{mn[0]}."
+
+
+def delivery_times(oid, C):
+    """(отгрузка, вручение) заказа: отгрузка через 0,5–3 дня после оформления, вручение через 1 ч – 7 дней."""
+    status, created = order(oid, C)[1], order(oid, C)[7]
+    if status in (1, 2, 3, 6):
+        return None, None
+    r = random.Random(oid * 17 + 3)
+    shipped = created + timedelta(seconds=r.randrange(43200, 259200))
+    return shipped, (shipped + timedelta(seconds=r.randrange(3600, 604800)) if status in (5, 7) else None)
+
+
+def after(base, lo_s, hi_s, r):
+    return base + timedelta(seconds=r.randrange(lo_s, hi_s))
+
+
+ORD = lambda k: (lambda r, i, C, x: order(i, C)[k])
+
 D("shop_categories", "Категории товаров", SHOP_CATS)
 D("shop_order_statuses", "Статусы заказов", ["Оформлен", "Оплачен", "Собирается", "Передан в доставку", "Доставлен", "Отменён", "Возврат"])
 D("delivery_methods", "Способы доставки", ["Курьер", "Пункт выдачи", "Постамат", "Почта", "Самовывоз из магазина"])
@@ -1042,7 +1149,8 @@ T("pickup_points", "Пункты выдачи и постаматы", fixed=2000
     ("kind", CH(["ПВЗ", "ПВЗ", "постамат"])), ("city", CITY), ("address", ORGADDR),
     ("work_hours", CH(["09:00–21:00", "10:00–22:00", "круглосуточно"])), ("opened_at", DT(2018, 2026))])
 T("products", "Товары", 1.5, cols=[
-    ("seller_id", FK("sellers")), ("category_id", G(lambda r, i, C, x: product_attrs(i)[0], "bigint", parent="shop_categories")),
+    ("seller_id", G(lambda r, i, C, x: product_seller(i, C), "bigint", parent="sellers")),
+    ("category_id", G(lambda r, i, C, x: product_attrs(i)[0], "bigint", parent="shop_categories")),
     ("sku", SEQNO("SKU")), ("name", G(lambda r, i, C, x: product_attrs(i)[1])), ("brand", G(lambda r, i, C, x: product_attrs(i)[2])),
     ("price", G(lambda r, i, C, x: product_attrs(i)[3], "numeric(14,2)")), ("weight_kg", G(lambda r, i, C, x: product_attrs(i)[4], "numeric(14,2)")),
     ("rating", G(lambda r, i, C, x: round(r.triangular(2.5, 5, 4.7), 1), "numeric(14,2)")),
@@ -1064,39 +1172,65 @@ T("saved_cards", "Сохранённые карты покупателей", 1.5
     ("customer_id", FK("shop_customers")), ("card_no", CARD), ("holder_name", FIOLAT), ("expiry", EXPIRY), ("token", HEX(32)),
     ("added_at", TS(2017, 2026))])
 T("promo_codes", "Промокоды", fixed=1000, cols=[
-    ("code", G(lambda r, i, C, x: f"PROMO{i:04d}{r.choice('ABCDEFGHKMNPRSTUVWXYZ')}", "varchar(12)")), ("discount_pct", INT(5, 50)),
+    ("code", G(lambda r, i, C, x: f"PROMO{i:04d}{r.choice('ABCDEFGHKMNPRSTUVWXYZ')}", "varchar(12)")), ("discount_pct", G(lambda r, i, C, x: promo_pct(i), "int")),
     ("valid_from", DT(2020, 2026)), ("valid_to", AFTER("valid_from", 7, 120))])
 T("carts", "Корзины", 2.0, cols=[
     ("customer_id", FK("shop_customers")), ("created_at", TS(2022, 2026)), ("updated_at", TS(2024, 2026)),
-    ("items_count", INT(1, 12)), ("total", G(lambda r, i, C, x: _nice_price(min(400000, r.lognormvariate(8.3, 1.0))), "numeric(14,2)")), ("abandoned", BOOL(0.4))])
-T("cart_items", "Товары в корзинах", 4.0, cols=[
-    ("cart_id", FK("carts")), ("product_id", FK("products")), ("qty", G(lambda r, i, C, x: r.choice([1, 1, 1, 2, 3]), "int")),
-    ("price", G(lambda r, i, C, x: product_attrs(x["product_id"])[3], "numeric(14,2)"))])
+    ("items_count", G(lambda r, i, C, x: cart(i, C)[0], "int")), ("total", G(lambda r, i, C, x: cart(i, C)[1], "numeric(14,2)")),
+    ("abandoned", BOOL(0.4))])
+T("cart_items", "Товары в корзинах", derive=("carts", CART_B, CART_M), cols=[
+    ("cart_id", G(lambda r, i, C, x: parent_of(i, CART_B, CART_M, 2), "bigint", parent="carts")),
+    ("product_id", G(lambda r, i, C, x: _cart_item_n(i, C["products"])[0], "bigint", parent="products")),
+    ("qty", G(lambda r, i, C, x: _cart_item_n(i, C["products"])[1], "int")),
+    ("price", G(lambda r, i, C, x: _cart_item_n(i, C["products"])[2], "numeric(14,2)"))])
 T("shop_orders", "Заказы", 4.0, cols=[
-    ("customer_id", FK("shop_customers")), ("created_at", TS(2018, 2026)), ("status_id", FK("shop_order_statuses")),
-    ("delivery_method_id", FK("delivery_methods")), ("pickup_point_id", FK("pickup_points", null=0.5)),
-    ("recipient_fio", FIO), ("recipient_phone", PHONE), ("delivery_address", ADDR), ("promo_code_id", FK("promo_codes", null=0.8)),
-    ("total", G(lambda r, i, C, x: _nice_price(min(400000, r.lognormvariate(8.3, 1.0))), "numeric(14,2)")), ("discount", G(lambda r, i, C, x: round(x["total"] * r.choice([0, 0, 0, 0.05, 0.1, 0.15]), 2), "numeric(14,2)")),
-    ("comment", PT(["Позвонить получателю {short} по номеру {phone}", "Подъезд 2, код домофона {dom}", "Не звонить, оставить у двери", ""], dom=["12", "45К", "103"]))])
-T("shop_order_items", "Позиции заказов", 8.0, cols=[
-    ("order_id", FK("shop_orders")), ("product_id", G(lambda r, i, C, x: _item(i, C)[0], "bigint", parent="products")),
-    ("seller_id", FK("sellers")), ("qty", G(lambda r, i, C, x: _item(i, C)[1], "int")),
-    ("price", G(lambda r, i, C, x: _item(i, C)[2], "numeric(14,2)"))])
-T("shop_payments", "Оплаты заказов", 4.0, cols=[
-    ("order_id", FK("shop_orders")), ("payment_method_id", FK("shop_payment_methods")), ("amount", G(lambda r, i, C, x: _nice_price(min(400000, r.lognormvariate(8.3, 1.0))), "numeric(14,2)")), ("paid_at", TS(2018, 2026)),
+    ("customer_id", FK("shop_customers")), ("created_at", G(ORD(7), "timestamp")),
+    ("status_id", G(ORD(1), "bigint", parent="shop_order_statuses")), ("delivery_method_id", G(ORD(0), "bigint", parent="delivery_methods")),
+    ("pickup_point_id", G(lambda r, i, C, x: r.randrange(1, C["pickup_points"] + 1) if order(i, C)[0] in (2, 3) else None, "bigint", parent="pickup_points")),
+    ("recipient_fio", G(lambda r, i, C, x: recipient(i)[0], "text", "ФИО (полное)")),
+    ("recipient_phone", G(lambda r, i, C, x: recipient(i)[1], "varchar(20)", "Телефон")),
+    ("delivery_address", G(lambda r, i, C, x: recipient(i)[2] if order(i, C)[0] in (1, 4) else None, "text", "Адрес")),
+    ("promo_code_id", G(ORD(2), "bigint", parent="promo_codes")),
+    ("items_total", G(ORD(3), "numeric(14,2)")), ("discount", G(ORD(4), "numeric(14,2)")),
+    ("delivery_cost", G(ORD(5), "numeric(14,2)")), ("total", G(ORD(6), "numeric(14,2)")),
+    ("comment", G(lambda r, i, C, x: r.choice([f"Позвонить получателю {short_name(recipient(i)[0])} по номеру {recipient(i)[1]}",
+                                               f"Подъезд {r.randrange(1, 9)}, код домофона {r.randrange(10, 400)}",
+                                               "Не звонить, оставить у двери", None]), "text", "Свободный текст с ПДн"))])
+T("shop_order_items", "Позиции заказов", derive=("shop_orders", ORDER_B, ORDER_M), cols=[
+    ("order_id", G(lambda r, i, C, x: parent_of(i, ORDER_B, ORDER_M, 1), "bigint", parent="shop_orders")),
+    ("product_id", G(lambda r, i, C, x: _item(i, C)[0], "bigint", parent="products")),
+    ("seller_id", G(lambda r, i, C, x: product_seller(_item(i, C)[0], C), "bigint", parent="sellers")),
+    ("qty", G(lambda r, i, C, x: _item(i, C)[1], "int")),
+    ("price", G(lambda r, i, C, x: _item(i, C)[2], "numeric(14,2)")),
+    ("amount", G(lambda r, i, C, x: round(_item(i, C)[1] * _item(i, C)[2], 2), "numeric(14,2)"))])
+PAY_STATUS = {1: "ожидает оплаты", 6: "отменено", 7: "возврат"}
+T("shop_payments", "Оплаты заказов", derive=("shop_orders", 1, 1), cols=[
+    ("order_id", G(lambda r, i, C, x: i, "bigint", parent="shop_orders")), ("payment_method_id", FK("shop_payment_methods")),
+    ("amount", G(ORD(6), "numeric(14,2)")),
+    ("paid_at", G(lambda r, i, C, x: None if order(i, C)[1] == 1 else after(order(i, C)[7], 60, 3600, r), "timestamp")),
     ("card_no", G(lambda r, i, C, x: luhn_card(r) if r.random() < 0.7 else None, "varchar(16)", "Номер банковской карты")),
-    ("payer_fio", FIO), ("status", CH(["успешно", "успешно", "успешно", "отклонено", "возврат"])), ("acquirer_txn_id", HEX(24))])
+    ("payer_fio", FIO), ("status", G(lambda r, i, C, x: PAY_STATUS.get(order(i, C)[1], "успешно"))), ("acquirer_txn_id", HEX(24))])
 T("couriers", "Курьеры", 0.1, cols=[
     ("last_name", LN), ("first_name", FN), ("middle_name", MN), ("birth_date", BIRTH(1965, 2006)), ("passport_series", PSER),
     ("passport_no", PNUM), ("address", ADDR), ("phone", PHONE), ("inn", INN), ("vehicle_plate", PLATE), ("hired_at", DT(2018, 2026))])
-T("deliveries", "Доставки", 3.5, cols=[
-    ("order_id", FK("shop_orders")), ("center_id", FK("fulfillment_centers")), ("courier_id", FK("couriers", null=0.4)),
-    ("tracking_no", G(lambda r, i, C, x: f"TRK{i:010d}", "varchar(14)")), ("shipped_at", TS(2018, 2026)),
-    ("delivered_at", AFTER("shipped_at", 3600, 864000, "seconds", null=0.1)), ("recipient_fio", FIO), ("recipient_address", ADDR),
-    ("handover_note", PT(["Вручено лично {short}", "Вручено по паспорту {pas}, получатель {fio}", "Оставлено у двери, фото отправлено на {phone}"]))])
+T("deliveries", "Доставки", derive=("shop_orders", 1, 1), cols=[
+    ("order_id", G(lambda r, i, C, x: i, "bigint", parent="shop_orders")), ("center_id", FK("fulfillment_centers")),
+    ("courier_id", G(lambda r, i, C, x: r.randrange(1, C["couriers"] + 1) if order(i, C)[0] == 1 else None, "bigint", parent="couriers")),
+    ("tracking_no", G(lambda r, i, C, x: f"TRK{i:010d}", "varchar(14)")),
+    ("shipped_at", G(lambda r, i, C, x: delivery_times(i, C)[0], "timestamp")),
+    ("delivered_at", G(lambda r, i, C, x: delivery_times(i, C)[1], "timestamp")),
+    ("recipient_fio", G(lambda r, i, C, x: recipient(i)[0], "text", "ФИО (полное)")),
+    ("recipient_address", G(lambda r, i, C, x: recipient(i)[2] if order(i, C)[0] in (1, 4) else None, "text", "Адрес")),
+    ("handover_note", G(lambda r, i, C, x: None if not x["delivered_at"] else r.choice([
+        f"Вручено лично {short_name(recipient(i)[0])}",
+        f"Вручено по паспорту {digits(r, 2)} {digits(r, 2)} {digits(r, 6)}, получатель {recipient(i)[0]}",
+        f"Оставлено у двери, фото отправлено на {recipient(i)[1]}"]), "text", "Свободный текст с ПДн"))])
 T("returns", "Возвраты", 0.8, cols=[
-    ("order_id", FK("shop_orders")), ("item_id", FK("shop_order_items")), ("reason", CH(RETURN_REASONS)), ("created_at", TS(2018, 2026)),
-    ("refund_amount", G(lambda r, i, C, x: _item(x["item_id"], C)[1] * _item(x["item_id"], C)[2], "numeric(14,2)")), ("refund_card", CARD), ("status", CH(["создан", "товар получен", "деньги возвращены", "отказ"])),
+    ("order_id", G(lambda r, i, C, x: parent_of(return_item(i, C), ORDER_B, ORDER_M, 1), "bigint", parent="shop_orders")),
+    ("item_id", G(lambda r, i, C, x: return_item(i, C), "bigint", parent="shop_order_items")),
+    ("reason", CH(RETURN_REASONS)), ("created_at", G(lambda r, i, C, x: after(delivery_times(x["order_id"], C)[1] or order(x["order_id"], C)[7], 86400, 14 * 86400, r), "timestamp")),
+    ("refund_amount", G(lambda r, i, C, x: round(_item(x["item_id"], C)[1] * _item(x["item_id"], C)[2], 2), "numeric(14,2)")),
+    ("refund_card", CARD), ("status", CH(["создан", "товар получен", "деньги возвращены", "отказ"])),
     ("comment", PT("Возврат оформил {fio}, тел. {phone}. Забрать товар по адресу: {addr}."))])
 T("product_reviews", "Отзывы о товарах", 3.0, cols=[
     ("product_id", FK("products")), ("customer_id", FK("shop_customers")), ("rating", INT(1, 5)), ("created_at", TS(2018, 2026)),
@@ -1258,7 +1392,7 @@ class Model:
         for t, s in TABLES.items():
             if s["theme"] in self.themes:
                 self.tables[t] = {"comment": s["comment"], "cols": s["cols"], "rows": 0, "base": True, "w": s["w"],
-                                  "fixed": s["fixed"], "theme": s["theme"]}
+                                  "fixed": s["fixed"], "theme": s["theme"], "derive": s.get("derive")}
         for name, comment, cols in build_wide(opts.get("wide_count", 0), opts.get("wide_cols_min", 30),
                                               opts.get("wide_cols_max", 40), opts.get("seed", 42)):
             self.tables[name] = {"comment": comment, "cols": cols, "rows": int(opts.get("wide_rows", 10000)), "base": False, "theme": "wide"}
@@ -1275,6 +1409,13 @@ class Model:
             wsum = sum(s["w"] for s in base.values()) or 1
             for t, s in base.items():
                 s["rows"] = s["fixed"] or max(50, int(total * s["w"] / wsum / avg[t]))
+        # производные таблицы: родитель округляется до целых блоков, число строк — точно по родителю
+        derived = [(t, s["derive"]) for t, s in self.tables.items() if s.get("derive") and s["derive"][0] in self.tables]
+        for _, (par, num, den) in derived:
+            ps = self.tables[par]
+            ps["rows"] = max(den, ps["rows"] // den * den)
+        for t, (par, num, den) in derived:
+            self.tables[t]["rows"] = self.tables[par]["rows"] * num // den
         self.counts = {t: s["rows"] for t, s in self.tables.items()}
         # FK-генераторам базовой модели нужны размеры всех базовых таблиц
         for t, s in TABLES.items():
