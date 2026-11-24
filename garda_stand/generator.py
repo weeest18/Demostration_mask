@@ -36,10 +36,9 @@ def _work(task):
     spec = m.tables[table]
     names = [n for n, _ in spec["cols"]]
     types = [g.sql for _, g in spec["cols"]]
-    r = random.Random(int(_W["opts"].get("seed", 42)) * 1_000_003 + zlib.crc32(f"{table}{part}".encode()))
     buf, done = [], 0
     for i in range(start, end):
-        buf.append(m.gen_row(table, i, r))
+        buf.append(m.gen_row(table, i))  # строка зависит только от (таблица, id) — см. Model.gen_row
         if len(buf) >= batch:
             db.insert(table, names, types, buf)
             done += len(buf)
