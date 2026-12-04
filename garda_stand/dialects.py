@@ -4,10 +4,10 @@
 
 Запись (генерация): создание БД/схемы, таблиц с комментариями ПДн, массовая загрузка,
 первичные и внешние ключи. Чтение (просмотр и сравнение): список таблиц, колонки,
-страницы строк по id, выборка по набору id, каталог ПДн.
+первичные ключи, страницы строк и выборка по ключам, каталог ПДн.
 
-Все таблицы, которые создаёт генератор, имеют целочисленный ключ id — по нему
-сравниваются исходная и замаскированная базы.
+Таблицы сравниваются по первичным ключам. Для таблиц без объявленного ключа
+используется колонка id, если она есть в обеих базах.
 """
 import csv, datetime, decimal, importlib, io, json, re
 
@@ -349,6 +349,39 @@ class Db:
                           "AND engine NOT LIKE '%%View' ORDER BY name", {"d": self.schema})[1]
         return [{"name": n, "rows": (int(r) if r is not None and int(r) >= 0 else None), "comment": c or ""} for n, r, c in rows]
 
+    def primary_key(self, t):
+        """Имена колонок первичного ключа в порядке его определения."""
+        k = self.kind
+        if k in PG_LIKE:
+            rows = self.q("SELECT a.attname FROM pg_index i "
+                          "JOIN pg_class t ON t.oid = i.indrelid "
+                          "JOIN pg_namespace n ON n.oid = t.relnamespace "
+                          "CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY AS key_col(attnum, ord) "
+                          "JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = key_col.attnum "
+                          "WHERE i.indisprimary AND n.nspname = %s AND t.relname = %s ORDER BY key_col.ord",
+                          (self.schema, t))[1]
+        elif k == "mysql":
+            rows = self.q("SELECT column_name FROM information_schema.key_column_usage "
+                          "WHERE table_schema = %s AND table_name = %s AND constraint_name = 'PRIMARY' "
+                          "ORDER BY ordinal_position", (self.schema, t))[1]
+        elif k == "mssql":
+            rows = self.q("SELECT c.name FROM sys.indexes i "
+                          "JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id "
+                          "JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id "
+                          "JOIN sys.tables t ON t.object_id = i.object_id "
+                          "JOIN sys.schemas s ON s.schema_id = t.schema_id "
+                          "WHERE i.is_primary_key = 1 AND s.name = %s AND t.name = %s "
+                          "ORDER BY ic.key_ordinal", (self.schema, t))[1]
+        elif k == "oracle":
+            rows = self.q("SELECT cc.column_name FROM all_constraints c "
+                          "JOIN all_cons_columns cc ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name "
+                          "AND cc.table_name = c.table_name WHERE c.constraint_type = 'P' AND c.owner = :1 "
+                          "AND c.table_name = :2 ORDER BY cc.position", (self.schema, t))[1]
+        else:
+            rows = self.q("SELECT name FROM system.columns WHERE database = %(d)s AND table = %(t)s "
+                          "AND is_in_primary_key = 1 ORDER BY position", {"d": self.schema, "t": t})[1]
+        return [r[0] for r in rows]
+
     def columns(self, t):
         """[{name, type, comment}] в порядке колонок таблицы."""
         k = self.kind
@@ -380,29 +413,63 @@ class Db:
             return sql_head + f" FETCH FIRST {int(n)} ROWS ONLY"
         return sql_head + f" LIMIT {int(n)}"
 
-    def page(self, t, cols, after, n):
-        """Строки с id > after по возрастанию id."""
-        idc = self.qi(self.norm("id"))
-        sel = ", ".join(self.qi(c) for c in cols)
-        return self.q(self._limit(f"SELECT {sel} FROM {self.qt(t)} WHERE {idc} > {int(after)} ORDER BY {idc}", n))
+    def _key_params(self):
+        if self.kind == "clickhouse":
+            params = {}
 
-    def by_ids(self, t, cols, ids):
-        """Строки с заданными id (ids — целые числа)."""
-        out_cols, out = None, []
-        idc = self.qi(self.norm("id"))
+            def bind(value):
+                name = "key%d" % len(params)
+                params[name] = value
+                return "%%(%s)s" % name
+        else:
+            params = []
+
+            def bind(value):
+                params.append(value)
+                return self.ph(len(params) - 1)
+        return params, bind
+
+    def page(self, t, cols, key_cols, after, n):
+        """Строки после составного курсора по возрастанию первичного ключа."""
         sel = ", ".join(self.qi(c) for c in cols)
-        ids = [int(i) for i in ids]
-        for i in range(0, len(ids), 500):
-            chunk = ids[i:i + 500]
+        order = ", ".join(self.qi(c) for c in key_cols)
+        sql = f"SELECT {sel} FROM {self.qt(t)}"
+        params = None
+        if after is not None:
+            params, bind = self._key_params()
+            conditions = []
+            for i, col in enumerate(key_cols):
+                parts = [self.qi(key_cols[j]) + " = " + bind(after[j]) for j in range(i)]
+                parts.append(self.qi(col) + " > " + bind(after[i]))
+                conditions.append("(" + " AND ".join(parts) + ")")
+            sql += " WHERE " + " OR ".join(conditions)
+        return self.q(self._limit(sql + " ORDER BY " + order, n), params)
+
+    def by_keys(self, t, cols, key_cols, keys):
+        """Строки с заданными значениями первичного ключа."""
+        out_cols, out = None, []
+        sel = ", ".join(self.qi(c) for c in cols)
+        batch_size = max(1, min(500, 1800 // len(key_cols)))
+        for i in range(0, len(keys), batch_size):
+            chunk = keys[i:i + batch_size]
             if not chunk:
                 continue
-            out_cols, rows = self.q(f"SELECT {sel} FROM {self.qt(t)} WHERE {idc} IN ({', '.join(map(str, chunk))})")
+            params, bind = self._key_params()
+            clauses = []
+            for key in chunk:
+                clauses.append("(" + " AND ".join(self.qi(col) + " = " + bind(value)
+                                                   for col, value in zip(key_cols, key)) + ")")
+            out_cols, rows = self.q(f"SELECT {sel} FROM {self.qt(t)} WHERE {' OR '.join(clauses)}", params)
             out += rows
         return out_cols or list(cols), out
 
-    def max_id(self, t):
-        r = self.q(f"SELECT MAX({self.qi(self.norm('id'))}) FROM {self.qt(t)}")[1]
-        return int(r[0][0]) if r and r[0][0] is not None else 0
+    def sample_keys(self, t, key_cols, n):
+        """Случайная выборка значений ключа без предположений о его типе или плотности."""
+        random_order = {"postgresql": "RANDOM()", "greenplum": "RANDOM()", "mysql": "RAND()",
+                        "mssql": "NEWID()", "oracle": "DBMS_RANDOM.VALUE", "clickhouse": "rand()"}[self.kind]
+        cols = ", ".join(self.qi(c) for c in key_cols)
+        sql = self._limit(f"SELECT {cols} FROM {self.qt(t)} ORDER BY {random_order}", n)
+        return self.q(sql)[1]
 
     def count(self, t):
         return int(self.q(f"SELECT COUNT(*) FROM {self.qt(t)}")[1][0][0])

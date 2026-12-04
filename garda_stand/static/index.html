@@ -441,7 +441,7 @@ function cellState(col, a, b, rowMissing) {
   return {cls: col.pii ? "s-ok" : "s-chg", html: esc(b), st: col.pii ? "ok" : "chg"};
 }
 
-async function gridPage(table, after = 0, hist = []) {
+async function gridPage(table, after = null, hist = []) {
   await refreshViewer();
   $("#main").innerHTML = `<div class="row"><a class="btn sm" data-go="tables">← Таблицы</a><h1 class="mono" style="margin:0">${esc(table)}</h1><span id="gr-cm" class="muted"></span></div>
     <div class="row">
@@ -449,7 +449,7 @@ async function gridPage(table, after = 0, hist = []) {
       <label class="check" style="margin:0"><input type="checkbox" id="gr-pii"> только ПДн и текст</label>
       <label class="check" style="margin:0"><input type="checkbox" id="gr-wrap"> переносить текст</label>
       <span class="grow"></span>
-      <input type="number" id="gr-id" placeholder="id" style="width:110px"><button class="btn" id="gr-goid">К записи</button><button class="btn" id="gr-rand">Случайная</button>
+      <button class="btn" id="gr-rand">Случайная</button>
     </div>
     <div class="legend" style="margin-bottom:10px"><span><i class="lg leak"></i>ПДн не изменились</span><span><i class="lg part"></i>остались фрагменты исходного значения (<mark class="k">выделены</mark>)</span>
       <span><i class="lg ok"></i>ПДн замаскированы</span><span><i class="lg same"></i>не ПДн, без изменений</span><span><i class="lg chg"></i>не ПДн, изменено</span></div>
@@ -459,20 +459,20 @@ async function gridPage(table, after = 0, hist = []) {
   $$("#gr-mode button").forEach(b => { b.setAttribute("aria-pressed", b.dataset.m === S.gridMode); b.onclick = () => { S.gridMode = b.dataset.m; ls.set("gridMode", S.gridMode); $$("#gr-mode button").forEach(x => x.setAttribute("aria-pressed", x === b)); draw(); }; });
   $("#gr-pii").checked = S.onlyPii; $("#gr-pii").onchange = () => { S.onlyPii = $("#gr-pii").checked; draw(); };
   $("#gr-wrap").checked = S.wrap; $("#gr-wrap").onchange = () => { S.wrap = $("#gr-wrap").checked; draw(); };
-  $("#gr-goid").onclick = () => { const v = +$("#gr-id").value; if (v) openRecord(table, v); };
-  $("#gr-id").onkeydown = e => { if (e.key === "Enter") $("#gr-goid").click(); };
-  $("#gr-rand").onclick = async () => { try { const r = await api("random?table=" + encodeURIComponent(table)); openRecord(table, r.id); } catch (e) { alert(e.message); } };
+  $("#gr-rand").onclick = async () => { try { const r = await api("random?table=" + encodeURIComponent(table)); openRecord(table, r.key, r.key_columns); } catch (e) { alert(e.message); } };
   let d;
-  try { d = await api(`grid?table=${encodeURIComponent(table)}&after=${after}&limit=50`); }
+  const cursor = after == null ? "" : `&cursor=${encodeURIComponent(JSON.stringify(after))}`;
+  try { d = await api(`grid?table=${encodeURIComponent(table)}${cursor}&limit=50`); }
   catch (e) { msg($("#gr-box"), esc(e.message), "err"); return; }
   const tinfo = await api("tables").then(r => r.tables.find(t => t.name === d.table)).catch(() => null);
   $("#gr-cm").textContent = tinfo ? tinfo.comment : "";
+  const keyNames = new Set(d.key_columns.map(name => name.toLowerCase()));
   $("#gr-next").disabled = d.next == null;
   $("#gr-next").onclick = () => gridPage(table, d.next, [...hist, after]);
   $("#gr-prev").onclick = () => gridPage(table, hist[hist.length - 1], hist.slice(0, -1));
-  $("#gr-page").textContent = d.rows.length ? `id ${d.rows[0].id} … ${d.rows[d.rows.length - 1].id}` : "";
+  $("#gr-page").textContent = d.rows.length ? `${d.key_columns.join(", ")}: ${JSON.stringify(d.rows[0].key)} … ${JSON.stringify(d.rows[d.rows.length - 1].key)}` : "";
   function draw() {
-    const cols = d.columns.map((c, i) => ({...c, i})).filter(c => !S.onlyPii || c.pii || c.text || c.name.toLowerCase() === "id");
+    const cols = d.columns.map((c, i) => ({...c, i})).filter(c => !S.onlyPii || c.pii || c.text || keyNames.has(c.name.toLowerCase()));
     // состояние всех ячеек и сводка по колонкам
     const st = d.rows.map(r => d.columns.map((c, i) => cellState(c, r.a[i], r.b ? r.b[i] : null, !r.b)));
     const sum = d.columns.map((c, i) => { const s = {leak: 0, part: 0, n: 0}; st.forEach(row => { const x = row[i]; if (x.st === "miss" || x.st === "null2") return; s.n++; if (x.st === "leak" || x.st === "same") s.leak++; if (x.st === "part") s.part++; }); return s; });
@@ -485,11 +485,11 @@ async function gridPage(table, after = 0, hist = []) {
       <div class="stat"><b>${piiCols.length}</b><span>колонок ПДн: ${[...new Set(piiCols.map(([c]) => c.pii))].map(esc).join(", ") || "нет"}</span></div>
       <div class="stat ${missing ? "warn" : ""}"><b>${missing}</b><span>строк нет в замаскированной БД</span></div></div>`;
     const head = cols.map(c => {
-      const s = sum[c.i], show = d.in_b && c.name.toLowerCase() !== "id";
+      const s = sum[c.i], show = d.in_b && !keyNames.has(c.name.toLowerCase());
       const stat = show && s.n ? `<span class="cs">${s.leak ? `не изменено ${s.leak}/${s.n}` : "все изменены"}${s.part ? `, фрагм. ${s.part}` : ""}</span>` : `<span class="cs">${esc(c.type)}</span>`;
       return `<th class="${c.pii ? "pii" : ""}" title="${esc(c.comment || c.type)}">${esc(c.name)}${c.pii ? ` <span class="chip raw">${esc(c.pii)}</span>` : ""}${stat}</th>`;
     }).join("");
-    const body = d.rows.map((r, k) => `<tr class="click" data-id="${r.id}">${cols.map(c => {
+    const body = d.rows.map((r, k) => `<tr class="click" data-row="${k}">${cols.map(c => {
       const a = r.a[c.i];
       if (S.gridMode === "a" || !d.in_b) return `<td><span class="cell">${a == null ? '<span class="nil">NULL</span>' : esc(a)}</span></td>`;
       const x = st[k][c.i];
@@ -497,7 +497,7 @@ async function gridPage(table, after = 0, hist = []) {
       return `<td class="${x.cls}" title="${esc("исходное: " + (a ?? "NULL"))}">${orig}<span class="cell">${x.html}</span></td>`;
     }).join("")}</tr>`).join("");
     $("#gr-box").innerHTML = d.rows.length ? `<div class="tw ${S.wrap ? "wrapall" : ""}"><table class="dt"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` : '<div class="empty">Нет строк</div>';
-    $$("#gr-box tr[data-id]").forEach(tr => tr.onclick = () => openRecord(d.table, +tr.dataset.id));
+    $$("#gr-box tr[data-row]").forEach(tr => tr.onclick = () => openRecord(d.table, d.rows[+tr.dataset.row].key, d.key_columns));
   }
   draw();
 }
@@ -506,17 +506,18 @@ async function gridPage(table, after = 0, hist = []) {
 function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); }
 $("#dclose").onclick = closeDrawer; $("#scrim").onclick = closeDrawer;
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
-async function openRecord(table, id) {
-  $("#dtitle").innerHTML = `<h2><span class="mono">${esc(table)}</span> · id ${esc(id)}</h2>`;
+async function openRecord(table, key, keyColumns) {
+  const keyLabel = keyColumns.map((name, i) => `${name}=${key[i]}`).join(", ");
+  $("#dtitle").innerHTML = `<h2><span class="mono">${esc(table)}</span> · ${esc(keyLabel)}</h2>`;
   $("#dbody").innerHTML = '<div class="loading"><span class="spin"></span>Загрузка…</div>';
   $("#drawer").classList.add("open"); $("#scrim").classList.add("open");
   try {
-    const r = await api(`record?table=${encodeURIComponent(table)}&id=${id}`);
+    const r = await api(`record?table=${encodeURIComponent(table)}&key=${encodeURIComponent(JSON.stringify(key))}`);
     const rows = r.columns.map((c, i) => ({c, a: r.a[i], b: r.b ? r.b[i] : null, x: cellState(c, r.a[i], r.b ? r.b[i] : null, !r.b)}));
     const lbl = {leak: '<span class="sev crit">не изменено</span>', part: '<span class="sev warn">остались фрагменты</span>', ok: '<span class="sev ok">замаскировано</span>',
       same: '<span class="muted">без изменений</span>', chg: '<span class="muted">изменено</span>', nulled: '<span class="sev warn">заменено на NULL</span>', null2: '<span class="muted">NULL</span>', miss: '<span class="sev crit">нет строки</span>'};
     const bad = rows.filter(x => x.c.pii && x.x.st === "leak").length, part = rows.filter(x => (x.c.pii || x.c.text) && x.x.st === "part").length;
-    $("#dbody").innerHTML = `${!r.b ? `<div class="msg err">${r.in_b ? "Записи с таким id нет в замаскированной БД." : "Таблицы нет в замаскированной БД."}</div>` :
+    $("#dbody").innerHTML = `${!r.b ? `<div class="msg err">${r.in_b ? "Записи с таким ключом нет в замаскированной БД." : "Таблицы нет в замаскированной БД."}</div>` :
       `<div class="row">${bad ? `<span class="chip raw">ПДн без изменений: ${bad}</span>` : '<span class="chip safe">все ПДн изменены</span>'}${part ? ` <span class="chip warn">с исходными фрагментами: ${part}</span>` : ""}</div>`}
       <table class="cmp"><thead><tr><th>Поле</th><th>Исходная БД</th><th>Замаскированная БД</th><th>Статус</th></tr></thead><tbody>
       ${rows.map(({c, a, x}) => `<tr><td class="f"><span class="mono">${esc(c.name)}</span>${c.pii ? `<br><span class="chip raw">${esc(c.pii)}${c.detail ? " · " + esc(c.detail) : ""}</span>` : ""}</td>
@@ -529,7 +530,7 @@ const SEV = {crit: "Критично", warn: "Настроить", ok: "В по�
 PAGES.report = async () => {
   await refreshViewer();
   $("#main").innerHTML = `<h1>Диагностика маскирования</h1>
-    <p class="lead">Случайная выборка записей сравнивается по одинаковым <span class="mono">id</span>. По каждой колонке из каталога ПДн определяется,
+    <p class="lead">Случайная выборка записей сравнивается по первичным ключам таблиц (для таблиц без объявленного ключа используется общая колонка <span class="mono">id</span>). По каждой колонке из каталога ПДн определяется,
     какая доля значений <b>не изменилась</b>, остались ли фрагменты исходных значений, сохранены ли формат и уникальность.
     Текстовые колонки вне каталога проверяются на остатки исходных ПДн (ФИО, адреса, паспорта, телефоны и т.д.).</p>
     <section class="panel"><div class="pad row" style="margin:0"><label>Записей на таблицу <input type="number" id="r-n" value="${ls.get("rep.n", 50)}" min="5" max="2000"></label>

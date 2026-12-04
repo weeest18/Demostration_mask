@@ -7,7 +7,7 @@
 
 Встроенный HTTP-сервер (без фреймворков), интерфейс — static/index.html.
 """
-import json, os, random, sys, threading, time, traceback
+import json, os, sys, threading, time, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -161,28 +161,58 @@ def col_pairs(ta, tb):
     return out
 
 
-def id_col(cols):
-    for c in cols:
-        if c["name"].lower() == "id":
-            return c
-    raise ApiError(400, "В таблице нет колонки id — сравнение записей невозможно")
+def key_columns(ta, tb, cols):
+    """Общие первичные ключи таблиц; id используется только при отсутствии PK."""
+    pka = SLOTS["a"].cached(("pk", ta), 300, lambda db: db.primary_key(ta))
+    pkb = SLOTS["b"].cached(("pk", tb), 300, lambda db: db.primary_key(tb)) if tb else []
+    by_name = {c["name"].lower(): c for c in cols}
+    if pka or pkb:
+        if tb and (not pka or not pkb or {c.lower() for c in pka} != {c.lower() for c in pkb}):
+            raise ApiError(400, "Первичные ключи исходной и замаскированной таблиц не совпадают")
+        if not pka:
+            raise ApiError(400, "В исходной таблице не найден первичный ключ")
+        out = []
+        for name in pka:
+            col = by_name.get(name.lower())
+            if not col or (tb and not col["b"]):
+                raise ApiError(400, f"Колонка первичного ключа «{name}» отсутствует в обеих таблицах")
+            out.append({"a": col["a"], "b": col["b"] if tb else None})
+        return out
+
+    col = by_name.get("id")
+    if col and (not tb or col["b"]):
+        return [{"a": col["a"], "b": col["b"] if tb else None}]
+    raise ApiError(400, "Не найден общий первичный ключ (и нет общей колонки id)")
 
 
-def fetch_pair(ta, tb, cols, ids):
-    """{id: (значения A, значения B | None)} для набора id."""
-    ic = id_col(cols)
+def parse_key_values(raw, keys, label="ключ"):
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except (TypeError, ValueError):
+            raise ApiError(400, f"Параметр {label} должен быть JSON-массивом значений")
+    if not isinstance(raw, list) or len(raw) != len(keys):
+        raise ApiError(400, f"Параметр {label} должен содержать {len(keys)} значений")
+    return raw
+
+
+def fetch_pair(ta, tb, cols, keys, values):
+    """{значения ключа: (значения A, значения B | None)} для набора ключей."""
     ca = [c["a"] for c in cols]
-    _, ra = SLOTS["a"].run(lambda db: db.by_ids(ta, ca, ids))
-    ia = [c["name"] for c in cols].index(ic["name"])
-    A = {int(r[ia]): [dialects.to_text(v) for v in r] for r in ra}
+    key_a = [k["a"] for k in keys]
+    _, ra = SLOTS["a"].run(lambda db: db.by_keys(ta, ca, key_a, values))
+    ia = [ca.index(name) for name in key_a]
+    A = {tuple(dialects.to_text(r[i]) for i in ia): [dialects.to_text(v) for v in r] for r in ra}
     B = {}
-    if tb and ic["b"]:
+    if tb and all(k["b"] for k in keys):
         cb = [c["b"] for c in cols if c["b"]]
-        _, rb = SLOTS["b"].run(lambda db: db.by_ids(tb, cb, ids))
-        ib = cb.index(ic["b"])
+        key_b = [k["b"] for k in keys]
+        _, rb = SLOTS["b"].run(lambda db: db.by_keys(tb, cb, key_b, values))
+        ib = [cb.index(name) for name in key_b]
         for r in rb:
             d = dict(zip(cb, r))
-            B[int(r[ib])] = [dialects.to_text(d[c["b"]]) if c["b"] else None for c in cols]
+            row_key = tuple(dialects.to_text(r[i]) for i in ib)
+            B[row_key] = [dialects.to_text(d[c["b"]]) if c["b"] else None for c in cols]
     return A, B
 
 
@@ -350,38 +380,54 @@ def r_tables(p):
 def r_grid(p):
     ta, tb = table_pair(p.get("table", ""))
     cols = col_pairs(ta, tb)
-    ic = id_col(cols)
+    keys = key_columns(ta, tb, cols)
+    cursor = None
+    if p.get("cursor"):
+        cursor = parse_key_values(p["cursor"], keys, "курсор")
+    elif p.get("after") not in (None, ""):
+        if len(keys) != 1:
+            raise ApiError(400, "Для составного ключа передавайте параметр cursor")
+        cursor = [p["after"]]
     limit = p_int(p, "limit", 50, 1, 500)
-    after = p_int(p, "after", 0)
-    _, ids = SLOTS["a"].run(lambda db: db.page(ta, [ic["a"]], after, limit))
-    ids = [int(r[0]) for r in ids]
-    A, B = fetch_pair(ta, tb, cols, ids) if ids else ({}, {})
-    rows = [{"id": i, "a": A.get(i), "b": B.get(i)} for i in ids if i in A]
-    return {"table": ta, "in_b": bool(tb), "columns": cols, "rows": rows,
-            "next": ids[-1] if len(ids) == limit else None, "after": after}
+    key_a = [k["a"] for k in keys]
+    _, key_rows = SLOTS["a"].run(lambda db: db.page(ta, key_a, key_a, cursor, limit))
+    values = [tuple(row) for row in key_rows]
+    A, B = fetch_pair(ta, tb, cols, keys, values) if values else ({}, {})
+    rows = [{"key": [dialects.to_text(v) for v in value], "a": A[tuple(dialects.to_text(v) for v in value)],
+             "b": B.get(tuple(dialects.to_text(v) for v in value))}
+            for value in values if tuple(dialects.to_text(v) for v in value) in A]
+    next_cursor = [dialects.to_text(v) for v in values[-1]] if len(values) == limit else None
+    return {"table": ta, "in_b": bool(tb), "columns": cols, "key_columns": key_a, "rows": rows,
+            "next": next_cursor, "cursor": cursor}
 
 
 @api("record")
 def r_record(p):
     ta, tb = table_pair(p.get("table", ""))
     cols = col_pairs(ta, tb)
-    i = p_int(p, "id")
-    A, B = fetch_pair(ta, tb, cols, [i])
-    if i not in A:
+    keys = key_columns(ta, tb, cols)
+    raw_key = p.get("key")
+    if raw_key is None and len(keys) == 1 and p.get("id") not in (None, ""):
+        raw_key = [p["id"]]
+    value = tuple(parse_key_values(raw_key, keys))
+    A, B = fetch_pair(ta, tb, cols, keys, [value])
+    row_key = tuple(dialects.to_text(v) for v in value)
+    if row_key not in A:
         raise ApiError(404, "Запись не найдена в исходной БД")
-    return {"table": ta, "id": i, "columns": cols, "a": A[i], "b": B.get(i), "in_b": bool(tb)}
+    return {"table": ta, "key_columns": [k["a"] for k in keys], "key": list(row_key),
+            "columns": cols, "a": A[row_key], "b": B.get(row_key), "in_b": bool(tb)}
 
 
 @api("random")
 def r_random(p):
-    ta, _ = table_pair(p.get("table", ""))
-    cols = col_pairs(ta, None)
-    ic = id_col(cols)
-    mx = SLOTS["a"].run(lambda db: db.max_id(ta))
-    if not mx:
+    ta, tb = table_pair(p.get("table", ""))
+    cols = col_pairs(ta, tb)
+    keys = key_columns(ta, tb, cols)
+    key_a = [k["a"] for k in keys]
+    key_rows = SLOTS["a"].run(lambda db: db.sample_keys(ta, key_a, 1))
+    if not key_rows:
         raise ApiError(404, "Таблица пуста")
-    _, r = SLOTS["a"].run(lambda db: db.page(ta, [ic["a"]], random.randint(0, mx - 1), 1))
-    return {"id": int(r[0][0]) if r else 1}
+    return {"key": [dialects.to_text(v) for v in key_rows[0]], "key_columns": key_a}
 
 
 # ------------------------------------------------------- диагностика
@@ -407,22 +453,23 @@ def build_report(n, only_pii, tables):
         tb = tb_all[ta.lower()]
         try:
             cols = col_pairs(ta, tb)
-            ic = id_col(cols)
-            use = [c for c in cols if c["b"] and c is not ic and (c["pii"] or c["text"])]
+            keys = key_columns(ta, tb, cols)
+            key_names = {k["a"].lower() for k in keys}
+            use = [c for c in cols if c["b"] and c["name"].lower() not in key_names and (c["pii"] or c["text"])]
             if not use:
                 continue
-            mx = SLOTS["a"].run(lambda db: db.max_id(ta))
-            if not mx:
+            key_a = [k["a"] for k in keys]
+            values = SLOTS["a"].run(lambda db: db.sample_keys(ta, key_a, n))
+            if not values:
                 continue
-            ids = random.sample(range(1, mx + 1), min(n, mx))
-            sel = [ic] + use
-            A, B = fetch_pair(ta, tb, sel, ids)
+            key_cols = [next(c for c in cols if c["a"].lower() == name.lower()) for name in key_a]
+            A, B = fetch_pair(ta, tb, key_cols + use, keys, values)
         except Exception as ex:
             errors.append({"table": ta, "error": short_error(ex)})
             continue
         lost = sum(1 for i in A if i not in B)
         tsum = {"table": ta, "sampled": len(A), "missing_rows": lost, "columns": []}
-        for j, c in enumerate(use, start=1):
+        for j, c in enumerate(use, start=len(keys)):
             pairs = [(A[i][j], B[i][j]) for i in A if i in B and A[i][j] is not None]
             extra = not c["pii"]
             res = analysis.analyze_col(ta, c["name"], c["pii"] or "вне каталога ПДн", pairs, extra, c["detail"])
