@@ -1,0 +1,91 @@
+{
+  "app": {
+    "host": "127.0.0.1",
+    "port": 8080
+  },
+  "connections": [],
+  "themes": {
+    "manufacturing": {
+      "label": "Производство",
+      "original": {
+        "dialect": "postgresql",
+        "host": "localhost",
+        "port": 5432,
+        "database": "manufacturing_original",
+        "schema": "auto",
+        "user": "readonly_user",
+        "password_env": "DB_PASSWORD_MANUFACTURING_ORIGINAL"
+      },
+      "masked": {
+        "dialect": "postgresql",
+        "host": "localhost",
+        "port": 5432,
+        "database": "manufacturing_masked",
+        "schema": "auto",
+        "user": "readonly_user",
+        "password_env": "DB_PASSWORD_MANUFACTURING_MASKED"
+      }
+    },
+    "finance": {
+      "label": "Финансы",
+      "original": {
+        "dialect": "oracle",
+        "host": "localhost",
+        "port": 1521,
+        "database": "FINANCEPDB",
+        "schema": "FINANCE_ORIGINAL",
+        "user": "readonly_user",
+        "password_env": "DB_PASSWORD_FINANCE_ORIGINAL"
+      },
+      "masked": {
+        "dialect": "oracle",
+        "host": "localhost",
+        "port": 1521,
+        "database": "FINANCEPDB",
+        "schema": "FINANCE_MASKED",
+        "user": "readonly_user",
+        "password_env": "DB_PASSWORD_FINANCE_MASKED"
+      }
+    },
+    "bank": {
+      "label": "Банк",
+      "original": {
+        "dialect": "mssql",
+        "host": "localhost",
+        "port": 1433,
+        "database": "bank_original",
+        "schema": "dbo",
+        "user": "readonly_user",
+        "password_env": "DB_PASSWORD_BANK_ORIGINAL"
+      },
+      "masked": {
+        "dialect": "mssql",
+        "host": "localhost",
+        "port": 1433,
+        "database": "bank_masked",
+        "schema": "dbo",
+        "user": "readonly_user",
+        "password_env": "DB_PASSWORD_BANK_MASKED"
+      }
+    },
+    "ecommerce": {
+      "label": "Интернет-магазин",
+      "original": {
+        "dialect": "mysql",
+        "host": "localhost",
+        "port": 3306,
+        "database": "ecommerce_original",
+        "user": "readonly_user",
+        "password_env": "DB_PASSWORD_ECOMMERCE_ORIGINAL"
+      },
+      "masked": {
+        "dialect": "mysql",
+        "host": "localhost",
+        "port": 3306,
+        "database": "ecommerce_masked",
+        "user": "readonly_user",
+        "password_env": "DB_PASSWORD_ECOMMERCE_MASKED"
+      }
+    }
+  }
+}

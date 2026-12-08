@@ -3,6 +3,12 @@
 **/__pycache__
 *.pyc
 /connections.json
+**/connections.json
+**/.env
+**/.env.*
+.javarush
+.venv
+garda_stand_native/checker
 Dockerfile
 docker-compose.yml
 README.md

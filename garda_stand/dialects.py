@@ -112,6 +112,8 @@ class Db:
         return name.upper() if self.kind == "oracle" else name
 
     def qi(self, name):
+        if self.kind == "oracle":
+            name = self.norm(name)
         if self.kind in ("mysql", "clickhouse"):
             return "`" + name.replace("`", "``") + "`"
         if self.kind == "mssql":
@@ -347,11 +349,14 @@ class Db:
         else:
             rows = self.q("SELECT name, total_rows, comment FROM system.tables WHERE database = %(d)s AND NOT is_temporary "
                           "AND engine NOT LIKE '%%View' ORDER BY name", {"d": self.schema})[1]
-        return [{"name": n, "rows": (int(r) if r is not None and int(r) >= 0 else None), "comment": c or ""} for n, r, c in rows]
+        return [{"name": n.lower() if k == "oracle" else n,
+                 "rows": (int(r) if r is not None and int(r) >= 0 else None), "comment": c or ""} for n, r, c in rows]
 
     def primary_key(self, t):
         """Имена колонок первичного ключа в порядке его определения."""
         k = self.kind
+        if k == "oracle":
+            t = self.norm(t)
         if k in PG_LIKE:
             rows = self.q("SELECT a.attname FROM pg_index i "
                           "JOIN pg_class t ON t.oid = i.indrelid "
@@ -380,11 +385,13 @@ class Db:
         else:
             rows = self.q("SELECT name FROM system.columns WHERE database = %(d)s AND table = %(t)s "
                           "AND is_in_primary_key = 1 ORDER BY position", {"d": self.schema, "t": t})[1]
-        return [r[0] for r in rows]
+        return [r[0].lower() if k == "oracle" else r[0] for r in rows]
 
     def columns(self, t):
         """[{name, type, comment}] в порядке колонок таблицы."""
         k = self.kind
+        if k == "oracle":
+            t = self.norm(t)
         if k in PG_LIKE:
             rows = self.q("SELECT a.attname, format_type(a.atttypid, a.atttypmod), col_description(a.attrelid, a.attnum) "
                           "FROM pg_attribute a WHERE a.attrelid = (quote_ident(%s) || '.' || quote_ident(%s))::regclass "
@@ -404,7 +411,8 @@ class Db:
         else:
             rows = self.q("SELECT name, type, comment FROM system.columns WHERE database = %(d)s AND table = %(t)s ORDER BY position",
                           {"d": self.schema, "t": t})[1]
-        return [{"name": n, "type": str(ty or "").lower(), "comment": c or ""} for n, ty, c in rows]
+        return [{"name": n.lower() if k == "oracle" else n,
+                 "type": str(ty or "").lower(), "comment": c or ""} for n, ty, c in rows]
 
     def _limit(self, sql_head, n):
         if self.kind == "mssql":
@@ -444,6 +452,69 @@ class Db:
                 conditions.append("(" + " AND ".join(parts) + ")")
             sql += " WHERE " + " OR ".join(conditions)
         return self.q(self._limit(sql + " ORDER BY " + order, n), params)
+
+    def _search_text(self, identifier):
+        if self.kind in PG_LIKE:
+            return f"CAST({identifier} AS TEXT)"
+        if self.kind == "mysql":
+            return f"CAST({identifier} AS CHAR)"
+        if self.kind == "mssql":
+            return f"CAST({identifier} AS NVARCHAR(MAX))"
+        if self.kind == "oracle":
+            return f"TO_CHAR({identifier})"
+        return f"toString({identifier})"
+
+    def filtered_page(self, t, cols, key_cols, filters=(), search_fields=(), query=None, after=None, n=25, order_by=None):
+        """Постраничный SELECT с параметризованными фильтрами, поиском и стабильной сортировкой."""
+        if not key_cols:
+            raise ValueError("Для постраничного запроса требуется стабильный ключ")
+        n = int(n)
+        if n < 1:
+            raise ValueError("Размер страницы должен быть положительным")
+
+        sort = tuple(order_by) if order_by is not None else tuple((column, "ASC") for column in key_cols)
+        if not sort:
+            raise ValueError("Для сортировки требуется хотя бы одна колонка")
+        normalized_sort = []
+        for column, direction in sort:
+            direction = str(direction).upper()
+            if direction not in ("ASC", "DESC"):
+                raise ValueError("Недопустимое направление сортировки")
+            normalized_sort.append((column, direction))
+        sort = tuple(normalized_sort)
+        cursor_columns = tuple(column for column, _ in sort)
+        if after is not None and len(after) != len(cursor_columns):
+            raise ValueError("Курсор не соответствует сортировке")
+
+        params, bind = self._key_params()
+        conditions = []
+        for column, value in filters:
+            identifier = self.qi(column)
+            conditions.append(identifier + " IS NULL" if value is None else identifier + " = " + bind(value))
+
+        if query:
+            terms = [f"LOWER({self._search_text(self.qi(column))}) LIKE LOWER({bind('%' + str(query) + '%')})"
+                     for column in search_fields]
+            if not terms:
+                return [], []
+            conditions.append("(" + " OR ".join(terms) + ")")
+
+        if after is not None:
+            cursor_conditions = []
+            for i, (column, direction) in enumerate(sort):
+                parts = [self.qi(sort[j][0]) + " = " + bind(after[j]) for j in range(i)]
+                operator = "<" if direction == "DESC" else ">"
+                parts.append(self.qi(column) + " " + operator + " " + bind(after[i]))
+                cursor_conditions.append("(" + " AND ".join(parts) + ")")
+            conditions.append("(" + " OR ".join(cursor_conditions) + ")")
+
+        selected = ", ".join(self.qi(column) for column in cols)
+        order = ", ".join(self.qi(column) + " " + direction for column, direction in sort)
+        sql = f"SELECT {selected} FROM {self.qt(t)}"
+        if conditions:
+            sql += " WHERE " + " AND ".join(conditions)
+        sql += " ORDER BY " + order
+        return self.q(self._limit(sql, n), params or None)
 
     def by_keys(self, t, cols, key_cols, keys):
         """Строки с заданными значениями первичного ключа."""
@@ -546,7 +617,7 @@ def _mssql_lit(v):
     return "N'" + str(v).replace("'", "''") + "'"
 
 
-def connect(p, purpose="read", create_db=False, timeout_ms=60000):
+def connect(p, purpose="read", create_db=False, timeout_ms=60000, connect_timeout=8):
     """p: {dialect, host, port, user, password, database, schema}. purpose: read | write."""
     kind = p.get("dialect")
     if kind not in DIALECTS:
@@ -565,7 +636,7 @@ def connect(p, purpose="read", create_db=False, timeout_ms=60000):
 
     if kind in PG_LIKE:
         if create_db:
-            c0 = mod.connect(host=host, port=port, dbname="postgres", user=user, password=pwd, connect_timeout=8)
+            c0 = mod.connect(host=host, port=port, dbname="postgres", user=user, password=pwd, connect_timeout=connect_timeout)
             c0.autocommit = True
             cur = c0.cursor()
             cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (db,))
@@ -575,40 +646,48 @@ def connect(p, purpose="read", create_db=False, timeout_ms=60000):
         opts = "-c statement_timeout=%d" % timeout_ms if purpose == "read" else "-c statement_timeout=0"
         if purpose == "read":
             opts += " -c default_transaction_read_only=on"
-        conn = mod.connect(host=host, port=port, dbname=db, user=user, password=pwd, connect_timeout=8, options=opts,
+        conn = mod.connect(host=host, port=port, dbname=db, user=user, password=pwd, connect_timeout=connect_timeout, options=opts,
                            application_name="garda-stand")
         conn.autocommit = True
         schema = schema or "public"
     elif kind == "mysql":
-        conn = mod.connect(host=host, port=port, user=user, password=pwd, connect_timeout=8, charset="utf8mb4", autocommit=True,
-                           read_timeout=(timeout_ms // 1000 + 5) if purpose == "read" else None)
+        conn = mod.connect(host=host, port=port, user=user, password=pwd, connect_timeout=connect_timeout, charset="utf8mb4", autocommit=True,
+                           read_timeout=max(1, timeout_ms // 1000) if purpose == "read" else None)
         if create_db or purpose == "write":
             conn.cursor().execute("CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci" % db.replace("`", "``"))
         conn.select_db(db)
         if purpose == "read":
+            cursor = conn.cursor()
             try:
-                conn.cursor().execute("SET SESSION max_execution_time = %d" % timeout_ms)
-            except Exception:
-                pass  # MariaDB: другая переменная, не критично
+                cursor.execute("SET SESSION TRANSACTION READ ONLY")
+                try:
+                    cursor.execute("SET SESSION max_execution_time = %d" % timeout_ms)
+                except Exception:
+                    # MariaDB uses seconds and does not support max_execution_time.
+                    cursor.execute("SET SESSION max_statement_time = %d" % max(1, timeout_ms // 1000))
+            finally:
+                close = getattr(cursor, "close", None)
+                if close:
+                    close()
         schema = db
     elif kind == "mssql":
         if create_db:
-            c0 = mod.connect(server=host, port=str(port), user=user, password=pwd, database="master", login_timeout=8, autocommit=True)
+            c0 = mod.connect(server=host, port=str(port), user=user, password=pwd, database="master", login_timeout=connect_timeout, autocommit=True)
             c0.cursor().execute("IF DB_ID(%s) IS NULL EXEC('CREATE DATABASE [' + %s + ']')", (db, db.replace("]", "]]")))
             c0.close()
-        conn = mod.connect(server=host, port=str(port), user=user, password=pwd, database=db, login_timeout=8, autocommit=True,
+        conn = mod.connect(server=host, port=str(port), user=user, password=pwd, database=db, login_timeout=connect_timeout, autocommit=True,
                            timeout=(timeout_ms // 1000) if purpose == "read" else 0, charset="UTF-8")
         schema = schema or "dbo"
     elif kind == "oracle":
-        conn = mod.connect(user=user, password=pwd, dsn=f"{host}:{port}/{db}")
+        conn = mod.connect(user=user, password=pwd, dsn=f"{host}:{port}/{db}", tcp_connect_timeout=connect_timeout)
         conn.autocommit = True
         if purpose == "read":
             conn.call_timeout = timeout_ms
         schema = (schema or user).upper()
     else:  # clickhouse
-        settings = {"max_execution_time": timeout_ms // 1000} if purpose == "read" else {}
+        settings = {"max_execution_time": timeout_ms // 1000, "readonly": 1} if purpose == "read" else {}
         conn = mod.get_client(host=host, port=port, username=user or "default", password=pwd, secure=port in (443, 8443, 9440),
-                              connect_timeout=8, send_receive_timeout=max(60, timeout_ms // 1000 + 5) if purpose == "read" else 3600,
+                              connect_timeout=connect_timeout, send_receive_timeout=max(60, timeout_ms // 1000 + 5) if purpose == "read" else 3600,
                               settings=settings)
         if create_db or purpose == "write":
             conn.command("CREATE DATABASE IF NOT EXISTS `%s`" % db.replace("`", "``"))
