@@ -299,3 +299,43 @@ def compare_record(theme_key: str, entity_or_table: str, key):
         changed = [name for name in original_record["values"] if original_record["values"][name] != masked_record["values"].get(name)]
     return {"status": "partial" if missing else "ok", "table": table, "original": original_record,
             "masked": masked_record, "missing": missing, "changed_columns": changed, "errors": {}}
+
+
+def get_theme_overview(theme_key: str, side: str, section_key: str | None = None) -> dict[str, Any]:
+    """Return independently bounded overview sections configured for a theme."""
+    theme = theme_registry.get_theme(theme_key)
+    definitions = theme.overview_sections
+    if section_key is not None:
+        definitions = tuple(section for section in definitions if section.key == section_key)
+        if not definitions:
+            raise ValueError(f"unknown overview section: {theme_key}.{section_key}")
+    sections: list[dict[str, Any]] = []
+    for definition in definitions:
+        entity = theme_registry.get_entity(theme_key, definition.entity_key)
+        table = entity.table_name
+        result: dict[str, Any] = {
+            "key": definition.key,
+            "label": definition.label,
+            "entity_key": entity.key,
+            "table": table,
+            "columns": [],
+            "rows": [],
+            "error": None,
+        }
+        try:
+            with _open(theme_key, side) as db:
+                columns_meta, key_columns = _read_table_metadata(db, theme_key, table)
+                selected = tuple(dict.fromkeys((*definition.list_columns, *key_columns)))
+                _, rows = db.filtered_page(
+                    table,
+                    selected,
+                    key_columns,
+                    n=definition.limit,
+                    order_by=definition.sort_columns,
+                )
+                result["columns"] = [column for column in columns_meta if column["name"] in definition.list_columns]
+                result["rows"] = _row_dicts(list(selected), rows)
+        except Exception as error:
+            result["error"] = _safe_error(error)
+        sections.append(result)
+    return {"theme": theme.key, "side": side, "sections": sections}

@@ -464,15 +464,27 @@ class Db:
             return f"TO_CHAR({identifier})"
         return f"toString({identifier})"
 
-    def filtered_page(self, t, cols, key_cols, filters=(), search_fields=(), query=None, after=None, n=25):
-        """Постраничный SELECT с параметризованными точными фильтрами и поиском по подстроке."""
+    def filtered_page(self, t, cols, key_cols, filters=(), search_fields=(), query=None, after=None, n=25, order_by=None):
+        """Постраничный SELECT с параметризованными фильтрами, поиском и стабильной сортировкой."""
         if not key_cols:
             raise ValueError("Для постраничного запроса требуется стабильный ключ")
         n = int(n)
         if n < 1:
             raise ValueError("Размер страницы должен быть положительным")
-        if after is not None and len(after) != len(key_cols):
-            raise ValueError("Курсор не соответствует составному ключу")
+
+        sort = tuple(order_by) if order_by is not None else tuple((column, "ASC") for column in key_cols)
+        if not sort:
+            raise ValueError("Для сортировки требуется хотя бы одна колонка")
+        normalized_sort = []
+        for column, direction in sort:
+            direction = str(direction).upper()
+            if direction not in ("ASC", "DESC"):
+                raise ValueError("Недопустимое направление сортировки")
+            normalized_sort.append((column, direction))
+        sort = tuple(normalized_sort)
+        cursor_columns = tuple(column for column, _ in sort)
+        if after is not None and len(after) != len(cursor_columns):
+            raise ValueError("Курсор не соответствует сортировке")
 
         params, bind = self._key_params()
         conditions = []
@@ -489,14 +501,15 @@ class Db:
 
         if after is not None:
             cursor_conditions = []
-            for i, column in enumerate(key_cols):
-                parts = [self.qi(key_cols[j]) + " = " + bind(after[j]) for j in range(i)]
-                parts.append(self.qi(column) + " > " + bind(after[i]))
+            for i, (column, direction) in enumerate(sort):
+                parts = [self.qi(sort[j][0]) + " = " + bind(after[j]) for j in range(i)]
+                operator = "<" if direction == "DESC" else ">"
+                parts.append(self.qi(column) + " " + operator + " " + bind(after[i]))
                 cursor_conditions.append("(" + " AND ".join(parts) + ")")
             conditions.append("(" + " OR ".join(cursor_conditions) + ")")
 
         selected = ", ".join(self.qi(column) for column in cols)
-        order = ", ".join(self.qi(column) for column in key_cols)
+        order = ", ".join(self.qi(column) + " " + direction for column, direction in sort)
         sql = f"SELECT {selected} FROM {self.qt(t)}"
         if conditions:
             sql += " WHERE " + " AND ".join(conditions)

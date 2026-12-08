@@ -41,6 +41,15 @@ class NativeApiTests(unittest.TestCase):
         self.assertTrue(all(item["table_name"] in {"shop_orders", "shop_order_items", "products", "carts", "cart_items", "shop_customers"}
                             for item in result))
 
+    def test_production_entities_include_sidebar_group_metadata(self):
+        entities = server.ROUTES["entities"]({"theme": "manufacturing"})
+        groups = {(item["group_key"], item["group_label"]) for item in entities}
+        self.assertEqual(groups, {
+            ("workplaces", "Рабочие места"), ("vehicles-sales", "Автомобили и продажи"),
+            ("service", "Сервис"), ("production", "Производство"),
+            ("procurement", "Снабжение и склад"), ("support", "Поддержка"),
+        })
+
     def test_relationships_route_returns_explicit_theme_metadata(self):
         result = server.ROUTES["relationships"]({"theme": "ecommerce"})
         self.assertTrue(result)
@@ -64,6 +73,13 @@ class NativeApiTests(unittest.TestCase):
             with self.assertRaises(server.ApiError) as raised:
                 server.ROUTES["entity-record"]({"theme": "ecommerce", "side": "original", "entity": "shop_orders", "key": "[1,2]"})
         self.assertEqual(raised.exception.status, 400)
+
+    def test_entity_record_missing_on_selected_side_returns_explicit_not_found(self):
+        with patch.object(repository, "get_entity_record", return_value=None):
+            with self.assertRaises(server.ApiError) as raised:
+                server.ROUTES["entity-record"]({"theme": "ecommerce", "side": "masked", "entity": "shop_orders", "key": "[123]"})
+        self.assertEqual(raised.exception.status, 404)
+        self.assertIn("Запись не найдена", raised.exception.msg)
 
     def test_compare_key_arity_is_rejected_before_connection(self):
         class MetadataDb:
@@ -99,6 +115,29 @@ class NativeApiTests(unittest.TestCase):
             with self.assertRaises(server.ApiError) as raised:
                 server.ROUTES["table-page"]({"theme": "ecommerce", "side": "masked", "table": "products"})
         self.assertEqual(raised.exception.status, 404)
+
+    def test_production_overview_route_validates_theme_side_and_preserves_partial_sections(self):
+        expected = {"theme": "manufacturing", "side": "original", "sections": [
+            {"key": "customers", "rows": [{"id": 7}], "error": None},
+            {"key": "employees", "rows": [], "error": "Не удалось получить данные из базы"},
+        ]}
+        with patch.object(repository, "get_theme_overview", return_value=expected) as overview:
+            actual = server.ROUTES["overview"]({"theme": "manufacturing", "side": "original"})
+        overview.assert_called_once_with("manufacturing", "original", None)
+        self.assertEqual(actual, expected)
+
+        with patch.object(repository, "get_theme_overview") as overview:
+            with self.assertRaises(server.ApiError) as raised:
+                server.ROUTES["overview"]({"theme": "manufacturing", "side": "other"})
+        self.assertEqual(raised.exception.status, 400)
+        overview.assert_not_called()
+
+    def test_overview_api_can_retry_one_section_without_reloading_all(self):
+        expected = {"theme": "manufacturing", "side": "original", "sections": [{"key": "employees", "rows": [], "error": None}]}
+        with patch.object(repository, "get_theme_overview", return_value=expected) as get_overview:
+            result = server.ROUTES["overview"]({"theme": "manufacturing", "side": "original", "section": "employees"})
+        get_overview.assert_called_once_with("manufacturing", "original", "employees")
+        self.assertEqual([section["key"] for section in result["sections"]], ["employees"])
 
     def test_connections_report_partial_failure_without_secrets(self):
         good = FakeDb()

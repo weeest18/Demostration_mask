@@ -32,18 +32,30 @@ class FakeDb:
     def pii_catalog(self):
         return getattr(self, "catalog", {})
 
-    def filtered_page(self, table, columns, key_columns, filters=(), search_fields=(), query=None, after=None, n=25):
+    def filtered_page(self, table, columns, key_columns, filters=(), search_fields=(), query=None, after=None, n=25, order_by=None):
         if table not in self.rows_by_table:
             raise ValueError(f"table not found: {table}")
+        if getattr(self, "fail_table", None) == table:
+            raise TimeoutError("simulated query timeout")
         rows = list(self.rows_by_table[table])
         for column, value in filters:
             rows = [row for row in rows if row.get(column) == value]
         if query:
             needle = str(query).casefold()
             rows = [row for row in rows if any(needle in str(row.get(field, "")).casefold() for field in search_fields)]
-        rows.sort(key=lambda row: tuple(row[column] for column in key_columns))
+        sorting = tuple(order_by or tuple((column, "ASC") for column in key_columns))
+        for column, direction in reversed(sorting):
+            rows.sort(key=lambda row: row[column], reverse=direction == "DESC")
         if after is not None:
-            rows = [row for row in rows if tuple(row[column] for column in key_columns) > tuple(after)]
+            cursor = tuple(after)
+            def is_after(row):
+                values = tuple(row[column] for column, _ in sorting)
+                for value, bound, (_, direction) in zip(values, cursor, sorting):
+                    if value == bound:
+                        continue
+                    return value < bound if direction == "DESC" else value > bound
+                return False
+            rows = [row for row in rows if is_after(row)]
         return columns, [tuple(row.get(column) for column in columns) for row in rows[:n]]
 
     def page(self, table, columns, key_columns, after, n):
@@ -76,6 +88,47 @@ def ecommerce_db(orders=None, items=None, products=None, carts=None, cart_items=
 
 
 class FilteredPageSqlTests(unittest.TestCase):
+    def test_descending_overview_sort_uses_business_date_then_id(self):
+        for kind in dialects.DIALECTS:
+            with self.subTest(dialect=kind):
+                db = dialects.Db(kind, None, "sample", "sample", kind)
+                captured = {}
+                db.q = lambda sql, params=None: captured.update(sql=sql, params=params) or (["created_at", "id"], [])
+                db.filtered_page(
+                    "sales_orders", ["created_at", "id"], ["id"],
+                    order_by=(("created_at", "DESC"), ("id", "DESC")), n=5)
+                normalized = captured["sql"].upper()
+                self.assertRegex(normalized, r"ORDER BY .*CREATED_AT.*DESC.*ID.*DESC")
+                self.assertRegex(normalized, r"LIMIT 5|FETCH FIRST 5 ROWS|TOP \(5\)")
+
+    def test_descending_composite_cursor_uses_less_than_lexicographically(self):
+        db = dialects.Db("postgresql", None, "public", "test", "pg")
+        captured = {}
+        db.q = lambda sql, params=None: captured.update(sql=sql, params=params) or ([], [])
+        db.filtered_page("sales_orders", ["created_at", "id"], ["created_at", "id"],
+                         after=("2026-01-02", 7), order_by=(("created_at", "DESC"), ("id", "DESC")), n=5)
+        self.assertIn('"created_at" < %s', captured["sql"])
+        self.assertIn('"created_at" = %s AND "id" < %s', captured["sql"])
+        self.assertEqual(captured["params"], ["2026-01-02", "2026-01-02", 7])
+
+    def test_mixed_sort_directions_use_direction_specific_cursor_comparators(self):
+        db = dialects.Db("postgresql", None, "public", "test", "pg")
+        captured = {}
+        db.q = lambda sql, params=None: captured.update(sql=sql, params=params) or ([], [])
+        db.filtered_page("records", ["date", "id"], ["date", "id"], after=("2026-01-02", 7),
+                         order_by=(("date", "DESC"), ("id", "ASC")), n=5)
+        self.assertIn('"date" < %s', captured["sql"])
+        self.assertIn('"date" = %s AND "id" > %s', captured["sql"])
+
+    def test_rejects_bad_sort_direction_and_cursor_arity_before_query(self):
+        db = dialects.Db("postgresql", None, "public", "test", "pg")
+        db.q = lambda *args, **kwargs: self.fail("query must not run")
+        with self.assertRaisesRegex(ValueError, "направление сортировки"):
+            db.filtered_page("records", ["id"], ["id"], order_by=(("id", "DOWN"),))
+        with self.assertRaisesRegex(ValueError, "Курсор"):
+            db.filtered_page("records", ["date", "id"], ["date", "id"], after=("2026-01-01",),
+                             order_by=(("date", "DESC"), ("id", "DESC")))
+
     def test_search_filter_and_cursor_are_parameterized_on_all_six_dialects(self):
         attack = "%' OR 1=1 --"
         for kind in dialects.DIALECTS:
@@ -228,6 +281,60 @@ class RepositoryTests(unittest.TestCase):
             "ecommerce", "original", "orders-pickup-points", "source-to-target", (None,), after=None, limit=10))
         self.assertEqual(page["rows"], [])
         self.assertIsNone(page["next"])
+
+    def test_production_overview_returns_eight_bounded_recent_sections(self):
+        dates = {
+            "customers": "registered_at", "employees": "hire_date", "vehicles": "produced_at",
+            "sales_orders": "created_at", "service_orders": "opened_at", "production_orders": "start_date",
+            "purchase_orders": "created_at", "support_tickets": "created_at",
+        }
+        rows = {}
+        for table, date_column in dates.items():
+            rows[table] = [{"id": index, date_column: f"2026-01-{index:02d}"} for index in range(1, 7)]
+        db = FakeDb(rows)
+        overview = self.run_with_dbs(db, db, lambda: repository.get_theme_overview("manufacturing", "original"))
+
+        self.assertEqual(len(overview["sections"]), 8)
+        for section in overview["sections"]:
+            self.assertEqual(len(section["rows"]), 5)
+            self.assertEqual([row["id"] for row in section["rows"]], [6, 5, 4, 3, 2])
+            self.assertIsNone(section["error"])
+
+    def test_overview_can_reload_exactly_one_failed_or_selected_section(self):
+        rows = {
+            "customers": [{"id": 1, "registered_at": "2026-01-01"}],
+            "employees": [{"id": 1, "hire_date": "2026-01-01"}],
+        }
+        db = FakeDb(rows)
+        overview = self.run_with_dbs(db, db, lambda: repository.get_theme_overview(
+            "manufacturing", "original", section_key="employees"))
+        self.assertEqual([section["key"] for section in overview["sections"]], ["employees"])
+
+    def test_production_overview_tie_breaks_equal_dates_by_id_desc(self):
+        rows = [{"id": index, "registered_at": "2026-01-01"} for index in range(1, 7)]
+        db = FakeDb({"customers": rows})
+        overview = self.run_with_dbs(db, db, lambda: repository.get_theme_overview("manufacturing", "masked"))
+        customers = next(section for section in overview["sections"] if section["key"] == "customers")
+        self.assertEqual([row["id"] for row in customers["rows"]], [6, 5, 4, 3, 2])
+
+    def test_overview_keeps_other_sections_when_one_query_fails(self):
+        rows = {
+            "customers": [{"id": 1, "registered_at": "2026-01-01"}],
+            "employees": [{"id": 1, "hire_date": "2026-01-01"}],
+            "vehicles": [{"id": 1, "produced_at": "2026-01-01"}],
+            "sales_orders": [{"id": 1, "created_at": "2026-01-01"}],
+            "service_orders": [{"id": 1, "opened_at": "2026-01-01"}],
+            "production_orders": [{"id": 1, "start_date": "2026-01-01"}],
+            "purchase_orders": [{"id": 1, "created_at": "2026-01-01"}],
+            "support_tickets": [{"id": 1, "created_at": "2026-01-01"}],
+        }
+        db = FakeDb(rows)
+        db.fail_table = "employees"
+        overview = self.run_with_dbs(db, db, lambda: repository.get_theme_overview("manufacturing", "original"))
+        sections = {section["key"]: section for section in overview["sections"]}
+        self.assertIn("ожидания", sections["employees"]["error"].lower())
+        self.assertEqual(sections["customers"]["rows"][0]["id"], 1)
+        self.assertEqual(sections["vehicles"]["rows"][0]["id"], 1)
 
     def test_keyless_manual_table_disables_row_paging(self):
         table = "shop_orders"

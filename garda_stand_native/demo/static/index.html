@@ -216,6 +216,15 @@ const LABELS = {
   ticket_id: "Обращение", engine_type_id: "Двигатель", payment_method_id: "Способ оплаты", region_id: "Регион", fit: "Годен", hours: "Часы", role: "Роль", title: "Название",
   loyalty_level: "Уровень", points: "Баллы", rating: "Оценка", username: "Пользователь", device_model: "Устройство", os: "ОС"
 };
+Object.assign(LABELS, {
+  dealer_id: "Дилер", created_by: "Создал сотрудник", plant_id: "Завод", qty: "Количество",
+  start_date: "Начало производства", end_date: "Завершение производства", produced_at: "Дата выпуска",
+  registered_at: "Дата регистрации", scheduled_at: "Дата записи", opened_at: "Открыт",
+  total: "Сумма", total_cost: "Стоимость работ", category_id: "Категория", capacity_per_day: "Мощность в день",
+  supplier_id: "Поставщик", warehouse_id: "Склад", part_id: "Деталь", updated_at: "Обновлено",
+  start_ts: "Начало", shift_date: "Дата смены", line_id: "Линия", center_id: "Сервисный центр",
+  status: "Статус", inspected_at: "Дата проверки", result: "Результат",
+});
 const label = n => LABELS[n] || n;
 const DICTMAP = { model_id: "vehicle_models", plant_id: "plants", department_id: "departments", position_id: "positions", color_id: "colors", engine_type_id: "engine_types",
   status_id: "order_statuses", old_status_id: "order_statuses", new_status_id: "order_statuses", payment_method_id: "payment_methods", service_type_id: "service_types",
@@ -671,10 +680,15 @@ S.lists = {};
 
 const NAV = [];
 function drawNav(active) {
-  const entityLinks = S.entities.map(item => [`entities/${item.key}`, item.label]);
+  const grouped = new Map();
+  for (const entity of S.entities) {
+    const group = entity.group_label || "Сущности";
+    if (!grouped.has(group)) grouped.set(group, []);
+    grouped.get(group).push([`entities/${entity.key}`, entity.label]);
+  }
   const groups = [
     ["Обзор", [["overview", "Подключения"]]],
-    ["Сущности", entityLinks],
+    ...grouped.entries(),
     ["Данные", [["tables", "Таблицы"], ["compare", "Сравнение записей"]]],
   ];
   $("#nav").put(...groups.flatMap(([group, links]) => [
@@ -1008,11 +1022,56 @@ PAGES.overview = async t => {
     return h("div", { class: "stat" }, h("b", null, status.ok ? "Подключена" : "Недоступна"),
       h("span", null, `${connection.label} · ${connection.dialect}`));
   });
-  mount(t, h("h1", null, S.themeInfo.label), h("p", { class: "lead" }, S.themeInfo.description,
-    " Данные сгенерированы для проверки маскирования; интерфейс работает только на чтение."),
-    h("div", { class: "stats" }, statuses),
-    h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Начните с сущности")),
-      h("div", { class: "pad muted" }, "Выберите раздел слева, откройте запись и раскройте связанные данные. Переключатель выше меняет исходную/замаскированную сторону.")));
+  const intro = h("h1", null, S.themeInfo.label);
+  const lead = h("p", { class: "lead" }, S.themeInfo.description,
+    " Данные сгенерированы для проверки маскирования; интерфейс работает только на чтение.");
+  const statusCards = h("div", { class: "stats" }, statuses);
+  if (S.theme !== "manufacturing") {
+    mount(t, intro, lead, statusCards,
+      h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Начните с сущности")),
+        h("div", { class: "pad muted" }, "Выберите раздел слева, откройте запись и раскройте связанные данные. Переключатель выше меняет исходную/замаскированную сторону.")));
+    return;
+  }
+
+  const content = h("div", null, loading());
+  mount(t, intro, lead, statusCards, h("h2", null, "Последние записи"), content);
+  function sectionPanel(section) {
+    const box = h("div", { class: "panel" });
+    const heading = h("div", { class: "hd" },
+      h("h2", null, section.label),
+      h("button", { class: "btn", type: "button", onclick: () => go(`/entities/${encodeURIComponent(section.entity_key)}`) }, "Все записи"));
+    if (section.error) {
+      box.put(heading, h("div", { class: "pad" }, errorBox(new Error(section.error)),
+        h("button", { class: "btn", type: "button", onclick: () => reloadOverviewSection(section, box) }, "Повторить")));
+      return box;
+    }
+    box.put(heading, dataTable({ columns: section.columns, rows: section.rows, table: section.table,
+      labels: true, onRow: row => navigateRecord(section.table, row),
+      empty: "В этом разделе пока нет записей." }));
+    return box;
+  }
+  function renderSections(sections) {
+    content.put(...sections.map(sectionPanel));
+  }
+  async function reloadOverviewSection(section, panel) {
+    panel.put(h("div", { class: "hd" }, h("h2", null, section.label)), loading());
+    try {
+      const response = await api("overview", { theme: S.theme, side: S.db, section: section.key });
+      if (stale(t)) return;
+      const updated = response.sections[0];
+      panel.replaceWith(sectionPanel(updated));
+    } catch (error) {
+      if (!stale(t)) panel.put(h("div", { class: "hd" }, h("h2", null, section.label)),
+        errorBox(error), h("button", { class: "btn", type: "button", onclick: () => reloadOverviewSection(section, panel) }, "Повторить"));
+    }
+  }
+  try {
+    const overview = await api("overview", { theme: S.theme, side: S.db });
+    if (stale(t)) return;
+    renderSections(overview.sections);
+  } catch (error) {
+    if (!stale(t)) content.put(errorBox(error), h("button", { class: "btn", type: "button", onclick: render }, "Повторить"));
+  }
 };
 PAGES.entities = async (t, rest) => pageEntities(t, rest[0] || S.entities[0]?.key);
 PAGES.record = async (t, rest, params) => {

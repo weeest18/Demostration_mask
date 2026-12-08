@@ -378,6 +378,13 @@ def r_themes(p):
             for theme in theme_registry.list_themes()]
 
 
+@api("overview")
+def r_overview(p):
+    theme, side = _theme_key(p), _theme_side(p)
+    section = p.get("section") or None
+    return _repository_call(lambda: repository.get_theme_overview(theme, side, section))
+
+
 @api("relationships")
 def r_relationships(p):
     theme = theme_registry.get_theme(_theme_key(p))
@@ -512,6 +519,7 @@ def r_entities(p):
         theme = _theme_key(p)
         definitions = _repository_call(lambda: theme_registry.list_entities(theme))
         return [{"key": item.key, "label": item.label, "table_name": item.table_name,
+                 "group_key": item.group_key, "group_label": item.group_label,
                  "list_columns": list(item.list_columns), "search_fields": list(item.search_fields)}
                 for item in definitions]
     db = p_db(p)
