@@ -1,4 +1,5 @@
 __pycache__/
 *.pyc
 /connections.json
+garda_stand_native/demo/connections.json
 .venv/

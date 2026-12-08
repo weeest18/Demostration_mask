@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка маскирования — универсальный инструмент</title>
+<style>
+:root{
+  --ink:#17202a; --ink2:#44505e; --muted:#6b7683; --paper:#edf0f3; --panel:#fff; --line:#d5dbe2; --line2:#e6eaef;
+  --accent:#2f5d8a; --accent-soft:#e4edf6; --on-accent:#fff;
+  --raw:#b42318; --raw-soft:#fdeceb; --safe:#0b7a6f; --safe-soft:#e0f3f0; --warn:#9a5b00; --warn-soft:#fff3d6;
+  --sans:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif; --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{--ink:#e7ecf1; --ink2:#b4bfcb; --muted:#8996a3; --paper:#0f161d; --panel:#17202a; --line:#2a3744; --line2:#222d38;
+    --accent:#7fb0e0; --accent-soft:#1b2c3d; --on-accent:#0b1218; --raw:#ff8a7d; --raw-soft:#3a1c19; --safe:#4fd1c0; --safe-soft:#0f2f2b; --warn:#f2b650; --warn-soft:#352a12}
+}
+*{box-sizing:border-box} html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit} :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1{font-size:22px;margin:0 0 4px;letter-spacing:-.01em} h2{font-size:15px;margin:0} h3{font-size:13px;margin:0 0 6px;color:var(--ink2)}
+.muted{color:var(--muted)} .mono{font-family:var(--mono);font-size:12.5px}
+header{display:flex;align-items:center;gap:22px;padding:0 20px;height:56px;background:var(--panel);border-bottom:1px solid var(--line)}
+header b{font-size:16px} .steps{display:flex;gap:4px;margin-left:10px}
+.step{border:0;background:transparent;padding:8px 14px;border-radius:8px;cursor:pointer;color:var(--ink2)}
+.step span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--line2);margin-right:8px;font-size:12px}
+.step[aria-current=page]{background:var(--accent-soft);color:var(--accent);font-weight:600} .step[aria-current=page] span{background:var(--accent);color:var(--on-accent)}
+.conns{margin-left:auto;display:flex;gap:8px}
+main{padding:20px 24px 50px;max-width:1280px;margin:0 auto}
+.lead{color:var(--ink2);margin:0 0 16px;max-width:80ch}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:16px}
+.panel>.hd{padding:11px 14px;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pad{padding:14px} .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px} @media (max-width:900px){.grid2{grid-template-columns:1fr}}
+.field{display:grid;gap:3px;margin-bottom:10px} .field label{font-size:12.5px;color:var(--muted)}
+.f2{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+input,select{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px 10px;min-width:0;width:100%}
+.row input,.row select{width:auto} input[type=checkbox]{width:auto}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px 13px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--muted)} .btn[disabled]{opacity:.45;cursor:default}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.chip{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.chip.raw{background:var(--raw-soft);color:var(--raw)} .chip.safe{background:var(--safe-soft);color:var(--safe)} .chip.warn{background:var(--warn-soft);color:var(--warn)} .chip.grey{background:var(--line2);color:var(--muted)}
+.banner{border:1px solid var(--raw);background:var(--raw-soft);border-radius:8px;padding:10px 14px;margin-bottom:14px} .banner b{color:var(--raw)}
+.ok-banner{border:1px solid var(--safe);background:var(--safe-soft);border-radius:8px;padding:10px 14px;margin-bottom:14px}
+.empty,.loading{padding:22px 14px;color:var(--muted)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}} @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.tw{overflow:auto;max-width:100%}
+table.dt{border-collapse:collapse;width:100%;font-size:13px}
+.dt th{text-align:left;font-weight:600;color:var(--ink2);padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--panel)}
+.tw .dt th{position:sticky;top:0}
+.dt td{padding:6px 10px;border-bottom:1px solid var(--line2);vertical-align:top;max-width:340px}
+.dt tr.click{cursor:pointer} .dt tr.click:hover td{background:var(--accent-soft)} .dt td.nw{white-space:nowrap}
+.dt td.pii{background:var(--raw-soft)} .dt td.kraw{background:var(--raw-soft)} .dt td.ksafe{background:var(--safe-soft)}
+tr.detail td{background:var(--paper);padding:14px 16px;max-width:none;white-space:normal}
+.nil{color:var(--muted)}
+.bar{height:8px;border-radius:4px;background:var(--line2);overflow:hidden;min-width:80px} .bar i{display:block;height:100%;background:var(--safe)} .bar.part i{background:#d08a00} .bar.none i{background:var(--raw)} .bar.conf i{background:var(--accent)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.tile{border-radius:8px;padding:12px 14px;border:1px solid var(--line);background:var(--panel)} .tile b{font-size:26px;display:block;letter-spacing:-.02em}
+.tile.good{border-color:var(--safe);background:var(--safe-soft)} .tile.badt{border-color:var(--raw);background:var(--raw-soft)} .tile.mid{border-color:#d08a00;background:var(--warn-soft)}
+.plan{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;padding:14px}
+.plan-item{text-align:left;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:11px 13px;cursor:pointer}
+.plan-item.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)} .plan-item p{margin:6px 0 8px;color:var(--ink2);font-size:13px}
+.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:20px} .dgrid h3:not(:first-child){margin-top:14px} @media (max-width:900px){.dgrid{grid-template-columns:1fr}}
+.ml{margin:0;padding-left:18px} .ml li{margin-bottom:4px}
+.scrim{position:fixed;inset:0;background:rgba(8,14,20,.35);display:none;z-index:20}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(820px,100%);background:var(--paper);z-index:21;display:none;flex-direction:column;box-shadow:-8px 0 30px rgba(0,0,0,.25);border-top:4px solid var(--accent)}
+.open{display:flex} .scrim.open{display:block}
+.dhead{display:flex;gap:12px;padding:14px 18px;background:var(--panel);border-bottom:1px solid var(--line)} .dhead h2{font-size:18px}
+.dbody{padding:16px 18px 30px;overflow:auto;flex:1} .x-close{margin-left:auto;border:0;background:transparent;font-size:22px;cursor:pointer;color:var(--muted)}
+.tabs{display:flex;gap:6px;margin:0 0 8px} .tabs .btn[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft)}
+.progress{height:10px;border-radius:5px;background:var(--line2);overflow:hidden;margin:8px 0} .progress i{display:block;height:100%;background:var(--accent);transition:width .3s}
+</style>
+</head>
+<body>
+<header>
+  <b>Проверка маскирования</b>
+  <nav class="steps" id="steps"></nav>
+  <div class="conns" id="conns"></div>
+</header>
+<main id="view"></main>
+<div class="scrim" id="scrim"></div><aside class="drawer" id="drawer"></aside>
+
+<script>
+window.addEventListener("error", function (e) {
+  var d = document.createElement("pre");
+  d.style.cssText = "margin:16px;padding:12px;border:1px solid #c0392b;background:#fdecea;color:#7b1f14;white-space:pre-wrap;font:13px monospace";
+  d.textContent = "Ошибка в странице: " + e.message + (e.filename ? "\n" + e.filename + ":" + e.lineno : "") + "\nОбновите страницу (Ctrl+F5) или пришлите этот текст разработчику.";
+  document.body.appendChild(d);
+});
+</script>
+<noscript><p style="margin:16px">Для работы страницы нужен включённый JavaScript.</p></noscript>
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "value") e.value = v; else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(Infinity)) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return e;
+}
+Element.prototype.put = function (...n) { this.replaceChildren(...n.flat(Infinity).filter(x => x != null && x !== false)); return this; };
+const loading = t => h("div", { class: "loading" }, h("span", { class: "spin" }), t || "Загрузка…");
+const errBox = e => h("div", { class: "banner" }, h("b", null, "Ошибка. "), e.message || String(e));
+const SID = (() => {
+  let s = ""; try { s = localStorage.getItem("chk.sid") || ""; } catch (e) {}
+  if (s) return s;
+  const a = new Uint8Array(16);   // crypto.randomUUID недоступен по HTTP не на localhost, getRandomValues работает везде
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(a); else for (let i = 0; i < 16; i++) a[i] = Math.floor(Math.random() * 256);
+  s = Array.from(a, b => ("0" + b.toString(16)).slice(-2)).join("");
+  try { localStorage.setItem("chk.sid", s); } catch (e) {}
+  return s;
+})();
+async function api(method, path, body) {
+  const r = await fetch("/api/" + path, { method, headers: { "X-Session": SID, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  let j; try { j = await r.json(); } catch { throw new Error("Сервер вернул неожиданный ответ"); }
+  if (!r.ok) throw new Error(j.error || r.statusText); return j;
+}
+async function runJob(path, body, onProgress) {
+  const { job } = await api("POST", path, body);
+  for (;;) {
+    const j = await api("GET", "job?id=" + job); onProgress && onProgress(j);
+    if (j.state === "done") return j.result; if (j.state === "error") throw new Error(j.error);
+    await new Promise(r => setTimeout(r, 400));
+  }
+}
+
+const S = { dialects: [], allowSqlite: false, cats: [], status: { a: null, b: null }, tables: [], pii: [], suggest: [] };
+const piiKey = (t, c) => (t + "\u0000" + c).toLowerCase();
+const piiMap = () => new Map(S.pii.map(p => [piiKey(p.table, p.column), p]));
+const sugMap = () => new Map(S.suggest.map(p => [piiKey(p.table, p.column), p]));
+async function refreshPii() { const d = await api("GET", "pii"); S.pii = d.pii; S.suggest = d.suggest; S.cats = d.categories; }
+async function refreshTables(force) { const d = await api("GET", "tables" + (force ? "?refresh=1" : "")); S.tables = d.tables; S.status = { a: d.a, b: d.b }; }
+const catSelect = (val, on) => h("select", { onchange: e => on(e.target.value), style: "min-width:150px" }, S.cats.map(c => h("option", { value: c, selected: c === val }, c)));
+
+/* ---------- каркас ---------- */
+const STEPS = [["connect", "Подключение"], ["tables", "Таблицы"], ["pii", "ПДн"], ["check", "Проверка"]];
+let TOKEN = 0; const stale = t => t !== TOKEN;
+const go = p => { location.hash = "#/" + p; };
+function drawHead(active) {
+  $("#steps").put(STEPS.map(([k, n], i) => h("button", { class: "step", "aria-current": k === active ? "page" : null, onclick: () => go(k) }, h("span", null, i + 1), n)));
+  $("#conns").put(["a", "b"].map(r => h("span", { class: "chip " + (S.status[r] ? "safe" : "grey"), title: S.status[r] ? S.status[r].label : "не подключена" }, (r === "a" ? "Исходная: " : "Проверяемая: ") + (S.status[r] ? "подключена" : "нет"))));
+}
+function openDrawer(title, body) {
+  $("#drawer").put(h("div", { class: "dhead" }, h("h2", null, title), h("button", { class: "x-close", onclick: closeDrawer, title: "Закрыть" }, "×")), body);
+  $("#drawer").classList.add("open"); $("#scrim").classList.add("open");
+}
+function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); }
+$("#scrim").addEventListener("click", closeDrawer); addEventListener("keydown", e => e.key === "Escape" && closeDrawer());
+
+/* ---------- 1. подключение ---------- */
+const PAGES = {};
+function connCard(role, title, hint) {
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem("chk.conn." + role) || "{}"); } catch (e) {}
+  const f = { dialect: saved.dialect || S.dialects.find(d => d.installed && (d.id !== "sqlite" || S.allowSqlite))?.id || "postgresql", host: saved.host || "", port: saved.port || "", database: saved.database || "", user: saved.user || "", password: "", schema: saved.schema || "", path: saved.path || "" };
+  const box = h("div", { class: "pad" }), msg = h("div", null);
+  function draw() {
+    const d = S.dialects.find(x => x.id === f.dialect) || {}, st = S.status[role];
+    const inp = (k, label, type) => h("div", { class: "field" }, h("label", null, label), h("input", { type: type || "text", value: f[k], autocomplete: "off", oninput: e => { f[k] = e.target.value; } }));
+    box.put(
+      h("div", { class: "field" }, h("label", null, "Тип базы данных"),
+        h("select", { onchange: e => { f.dialect = e.target.value; f.port = ""; draw(); } }, S.dialects.map(x => h("option", { value: x.id, selected: x.id === f.dialect, disabled: !x.installed || (x.id === "sqlite" && !S.allowSqlite) },
+          x.label + (!x.installed ? ` — нет драйвера (pip install ${x.pip})` : x.id === "sqlite" && !S.allowSqlite ? " — отключено" : ""))))),
+      f.dialect === "sqlite" ? inp("path", "Путь к файлу SQLite") : [
+        h("div", { class: "f2" }, inp("host", "Хост"), h("div", { class: "field" }, h("label", null, "Порт"), h("input", { type: "number", placeholder: d.port || "", value: f.port, oninput: e => { f.port = e.target.value; } }))),
+        inp("database", f.dialect === "oracle" ? "Имя сервиса (service name)" : "База данных"), h("div", { class: "f2" }, inp("user", "Пользователь"), inp("password", "Пароль", "password")),
+        inp("schema", "Схема (необязательно)")],
+      h("div", { class: "row" },
+        h("button", { class: "btn primary", onclick: async e => {
+          e.target.disabled = true; msg.put(loading("Подключаюсь…"));
+          try { const { password, ...keep } = f; try { localStorage.setItem("chk.conn." + role, JSON.stringify(keep)); } catch (e2) {}
+            const r = await api("POST", "connect", { role, ...f }); await refreshTables(true).catch(() => {}); drawHead("connect");
+            msg.put(h("div", { class: "ok-banner" }, `Подключено: ${r.label}, схема ${r.schema}, таблиц: ${r.tables}.`)); }
+          catch (er) { msg.put(errBox(er)); } finally { e.target.disabled = false; } } }, st ? "Переподключить" : "Подключить"),
+        st ? h("button", { class: "btn", onclick: async () => { await api("POST", "disconnect", { role }); S.status[role] = null; S.tables = []; drawHead("connect"); msg.put(""); } }, "Отключить") : null,
+        st ? h("span", { class: "chip safe" }, "подключена: " + st.label) : null), msg);
+  }
+  draw();
+  return h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, title), h("span", { class: "muted" }, hint)), box);
+}
+PAGES.connect = async t => {
+  $("#view").put(h("h1", null, "Подключение баз данных"),
+    h("p", { class: "lead" }, "Подключите исходную базу (эталон) и проверяемую (после маскирования). Для поиска ПДн достаточно одной базы. Инструмент только читает данные (SELECT) и ничего не изменяет. Пароли хранятся в памяти сервера до конца сессии."),
+    h("div", { class: "grid2" }, connCard("a", "Исходная база", "эталон, до маскирования"), connCard("b", "Проверяемая база", "после маскирования")),
+    h("div", { class: "row" }, h("button", { class: "btn primary", onclick: () => go("tables") }, "Далее: таблицы →")));
+};
+
+/* ---------- 2. таблицы ---------- */
+let TFILT = { q: "", status: "" };
+PAGES.tables = async t => {
+  if (!S.status.a && !S.status.b) { $("#view").put(h("h1", null, "Таблицы"), h("div", { class: "banner" }, "Сначала подключите базу данных на шаге 1.")); return; }
+  const box = h("div", { class: "panel" });
+  const draw = () => {
+    const pm = piiMap();
+    const rows = S.tables.filter(x => (!TFILT.q || x.name.toLowerCase().includes(TFILT.q.toLowerCase())) && (!TFILT.status || (TFILT.status === "diff" ? (x.diff.missing_in_a.length || x.diff.missing_in_b.length || x.diff.type_diff.length) : TFILT.status === "nokey" ? (x.status === "both" && !x.key.length) : x.status === TFILT.status)));
+    const cnt = k => S.tables.filter(x => x.status === k).length;
+    box.put(h("div", { class: "pad row", style: "margin:0" },
+      h("input", { type: "search", placeholder: "Найти таблицу", value: TFILT.q, style: "width:240px", oninput: e => { TFILT.q = e.target.value; clearTimeout(draw.tm); draw.tm = setTimeout(() => { draw(); const i = $("input[type=search]", box); i && (i.focus(), i.setSelectionRange(99, 99)); }, 200); } }),
+      h("select", { onchange: e => { TFILT.status = e.target.value; draw(); } }, [["", `Все таблицы (${S.tables.length})`], ["both", `Есть в обеих (${cnt("both")})`], ["only_a", `Только в исходной (${cnt("only_a")})`], ["only_b", `Только в проверяемой (${cnt("only_b")})`], ["diff", "С различиями в колонках"], ["nokey", "Без ключа"]].map(([v, n]) => h("option", { value: v, selected: v === TFILT.status }, n))),
+      h("button", { class: "btn", onclick: async () => { box.put(loading()); await refreshTables(true); draw(); } }, "Обновить")),
+      h("div", { class: "tw" }, h("table", { class: "dt" }, h("thead", null, h("tr", null, ["Таблица", "Наличие", "Колонок A / B", "Различия", "Ключ", "ПДн"].map(x => h("th", null, x)))),
+        h("tbody", null, rows.map(x => h("tr", { class: "click", onclick: () => openTable(x) },
+          h("td", { class: "mono" }, x.name),
+          h("td", null, h("span", { class: "chip " + (x.status === "both" ? "safe" : "warn") }, x.status === "both" ? "в обеих" : x.status === "only_a" ? "только A" : "только B")),
+          h("td", null, `${x.cols_a.length || "—"} / ${x.cols_b.length || "—"}`),
+          h("td", null, x.diff.missing_in_b.length ? h("span", { class: "chip warn", style: "margin-right:4px" }, `нет в B: ${x.diff.missing_in_b.length}`) : null,
+            x.diff.missing_in_a.length ? h("span", { class: "chip warn", style: "margin-right:4px" }, `нет в A: ${x.diff.missing_in_a.length}`) : null,
+            x.diff.type_diff.length ? h("span", { class: "chip warn" }, `типы: ${x.diff.type_diff.length}`) : null),
+          h("td", null, x.key.length ? h("span", { class: "chip" }, (x.key_src === "pk" ? "PK: " : x.key_src === "manual" ? "вручную: " : "unique: ") + x.key.join(", ")) : x.status === "both" ? h("span", { class: "chip raw" }, "нет ключа") : null),
+          h("td", null, x.pii_columns ? h("span", { class: "chip raw" }, x.pii_columns) : h("span", { class: "nil" }, "—"))))))));
+  };
+  $("#view").put(h("h1", null, "Таблицы"), h("p", { class: "lead" }, "Сравнение структуры двух баз. Нажмите на таблицу, чтобы увидеть колонки, данные и отметить колонки с ПДн. Для сравнения значений нужен ключ (первичный или уникальный): строки в двух базах сопоставляются по нему."), box);
+  box.put(loading());
+  try { await refreshPii(); await refreshTables(); if (stale(t)) return; draw(); } catch (e) { box.put(errBox(e)); }
+};
+async function openTable(x) {
+  const body = h("div", { class: "dbody" }, loading());
+  openDrawer(x.name, body);
+  const rec = async () => { await refreshPii(); await refreshTables(); };
+  const pm = piiMap(), sm = sugMap();
+  const keySel = new Set(x.key);
+  const colRow = c => {
+    const k = piiKey(x.name, c.name), p = pm.get(k), s = sm.get(k), cb = x.cols_b.find(y => y.name.toLowerCase() === c.name.toLowerCase());
+    return h("tr", null, h("td", null, h("input", { type: "checkbox", checked: !!p, onchange: async e => { await api("POST", "pii/set", { action: e.target.checked ? "add" : "remove", items: [{ table: x.name, column: c.name, category: (s && s.category) || "Другое ПДн" }] }); await rec(); openTable(S.tables.find(z => z.name === x.name)); } })),
+      h("td", { class: "mono" }, c.name), h("td", { class: "muted" }, c.type), h("td", { class: "muted" }, cb ? cb.type : "—"),
+      h("td", null, p ? catSelect(p.category, async v => { await api("POST", "pii/set", { action: "add", items: [{ table: x.name, column: c.name, category: v, source: p.source }] }); await rec(); }) : (s ? h("span", { class: "chip warn", title: s.reasons.join("; ") }, `предложено: ${s.category} (${Math.round(s.conf * 100)}%)`) : "")),
+      h("td", null, h("input", { type: "checkbox", title: "колонка ключа", checked: keySel.has(c.name), onchange: e => { e.target.checked ? keySel.add(c.name) : keySel.delete(c.name); } })));
+  };
+  const prev = h("div", null, loading());
+  body.put(
+    x.diff.missing_in_b.length || x.diff.missing_in_a.length || x.diff.type_diff.length ? h("div", { class: "banner" }, h("b", null, "Различия структуры. "),
+      x.diff.missing_in_b.length ? `Нет в проверяемой: ${x.diff.missing_in_b.join(", ")}. ` : "", x.diff.missing_in_a.length ? `Нет в исходной: ${x.diff.missing_in_a.join(", ")}. ` : "",
+      x.diff.type_diff.length ? "Типы: " + x.diff.type_diff.map(d => `${d[0]} (${d[1]} → ${d[2]})`).join(", ") : "") : null,
+    h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Колонки"), h("span", { class: "muted" }, "отметьте колонки с ПДн; колонки ключа — для сопоставления строк")),
+      h("div", { class: "tw" }, h("table", { class: "dt" }, h("thead", null, h("tr", null, ["ПДн", "Колонка", "Тип A", "Тип B", "Категория", "Ключ"].map(z => h("th", null, z)))), h("tbody", null, (x.cols_a.length ? x.cols_a : x.cols_b).map(colRow)))),
+      h("div", { class: "pad row", style: "margin:0" }, h("button", { class: "btn", onclick: async e => { await api("POST", "key", { table: x.name, columns: [...keySel] }); await refreshTables(); e.target.textContent = "Ключ сохранён"; } }, "Сохранить ключ"),
+        h("span", { class: "muted" }, x.key.length ? `Сейчас: ${x.key.join(", ")}` : "Ключ не определён — отметьте колонки ключа"))),
+    h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Данные (первые строки)")), prev));
+  const tabs = {};
+  for (const r of ["a", "b"]) if (S.status[r] && x[r]) { try { tabs[r] = await api("GET", `preview?role=${r}&table=${encodeURIComponent(x.name)}&n=6`); } catch (e) { tabs[r] = { error: e.message }; } }
+  const show = r => { const d = tabs[r]; prev.put(h("div", { class: "tabs" }, Object.keys(tabs).map(k => h("button", { class: "btn", "aria-pressed": k === r, onclick: () => show(k) }, k === "a" ? "Исходная" : "Проверяемая"))),
+    !d ? "" : d.error ? errBox(new Error(d.error)) : h("div", { class: "tw" }, h("table", { class: "dt" }, h("thead", null, h("tr", null, d.columns.map(c => h("th", null, c)))), h("tbody", null, d.rows.map(rw => h("tr", null, rw.map(v => h("td", { class: "nw" }, v === null ? h("span", { class: "nil" }, "—") : v)))))))); };
+  Object.keys(tabs).length ? show(Object.keys(tabs)[0]) : prev.put(h("div", { class: "empty" }, "Нет данных для показа"));
+}
+
+/* ---------- 3. каталог ПДн ---------- */
+PAGES.pii = async t => {
+  if (!S.status.a && !S.status.b) { $("#view").put(h("h1", null, "ПДн"), h("div", { class: "banner" }, "Сначала подключите базу данных на шаге 1.")); return; }
+  const out = h("div", null), prog = h("div", null), msg = h("div", null);
+  const selSug = new Set(); let minConf = 0.7, nSample = 50;
+  async function draw() {
+    await refreshPii(); if (stale(t)) return;
+    const pm = S.pii, sg = S.suggest;
+    out.put(
+      sg.length ? h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, `Предложения (${sg.length})`), h("span", { class: "muted" }, "найдены автоматически, подтвердите или отклоните")),
+        h("div", { class: "pad row", style: "margin:0" },
+          h("button", { class: "btn primary", onclick: async () => { const r = await api("POST", "pii/accept", { min_conf: minConf }); msg.put(h("div", { class: "ok-banner" }, `Принято: ${r.accepted}`)); draw(); } }, "Принять все с уверенностью ≥"),
+          h("select", { onchange: e => { minConf = +e.target.value; } }, [0.4, 0.5, 0.6, 0.7, 0.8, 0.9].map(v => h("option", { value: v, selected: v === minConf }, Math.round(v * 100) + "%"))),
+          h("button", { class: "btn", onclick: async () => { if (!selSug.size) return; const items = sg.filter(s => selSug.has(piiKey(s.table, s.column))); await api("POST", "pii/accept", { items }); selSug.clear(); draw(); } }, "Принять отмеченные"),
+          h("button", { class: "btn", onclick: async () => { const items = sg.filter(s => selSug.has(piiKey(s.table, s.column))); await api("POST", "pii/reject", { items: items.length ? items : undefined }); selSug.clear(); draw(); } }, "Отклонить отмеченные (или все)")),
+        h("div", { class: "tw", style: "max-height:420px" }, h("table", { class: "dt" }, h("thead", null, h("tr", null, ["", "Колонка", "Категория", "Уверенность", "Почему", "Примеры значений"].map(x => h("th", null, x)))),
+          h("tbody", null, sg.map(s => h("tr", null,
+            h("td", null, h("input", { type: "checkbox", checked: selSug.has(piiKey(s.table, s.column)), onchange: e => { e.target.checked ? selSug.add(piiKey(s.table, s.column)) : selSug.delete(piiKey(s.table, s.column)); } })),
+            h("td", { class: "mono" }, s.table + "." + s.column), h("td", null, catSelect(s.category, v => { s.category = v; })),
+            h("td", { style: "min-width:110px" }, h("div", { class: "bar conf" }, h("i", { style: `width:${Math.round(s.conf * 100)}%` })), Math.round(s.conf * 100) + "%"),
+            h("td", { class: "muted" }, s.reasons.join("; ")), h("td", { class: "mono" }, s.samples.join(" · ")))))))) : null,
+      h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, `Каталог ПДн (${pm.length})`), h("span", { class: "muted" }, "эти колонки проверяются на шаге 4")),
+        pm.length ? h("div", { class: "tw", style: "max-height:420px" }, h("table", { class: "dt" }, h("thead", null, h("tr", null, ["Колонка", "Категория", "Источник", ""].map(x => h("th", null, x)))),
+          h("tbody", null, pm.map(p => h("tr", null, h("td", { class: "mono" }, p.table + "." + p.column),
+            h("td", null, catSelect(p.category, async v => { await api("POST", "pii/set", { action: "add", items: [{ ...p, category: v }] }); })),
+            h("td", null, h("span", { class: "chip grey" }, p.source === "auto" ? "авто" : p.source === "import" ? "импорт" : "вручную")),
+            h("td", null, h("button", { class: "btn", onclick: async () => { await api("POST", "pii/set", { action: "remove", items: [p] }); draw(); } }, "Убрать"))))))) :
+          h("div", { class: "empty" }, "Каталог пуст. Запустите автоматический поиск, загрузите файл или отметьте колонки на шаге 2.")));
+  }
+  const role = S.status.a ? "a" : "b";
+  const file = h("input", { type: "file", accept: ".csv,.json,.txt", style: "display:none", onchange: async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const r = await api("POST", "pii/import", { text: await f.text() }); msg.put(h("div", { class: "ok-banner" }, `Загружено записей: ${r.imported}.` + (r.unknown_tables.length ? ` Таблиц нет в подключённых базах: ${r.unknown_tables.join(", ")}.` : ""))); draw(); }
+    catch (er) { msg.put(errBox(er)); } e.target.value = ""; } });
+  const detect = h("button", { class: "btn primary", onclick: async e => {
+    e.target.disabled = true; msg.put("");
+    try { const r = await runJob("detect", { role, n: nSample }, j => prog.put(h("div", null, `Сканирую таблицы: ${j.done} из ${j.total} ${j.current ? "· " + j.current : ""}`, h("div", { class: "progress" }, h("i", { style: `width:${j.total ? 100 * j.done / j.total : 0}%` })))));
+      prog.put(""); msg.put(h("div", { class: "ok-banner" }, `Найдено предложений: ${r.count}.`)); draw(); }
+    catch (er) { prog.put(""); msg.put(errBox(er)); } finally { e.target.disabled = false; } } }, "Найти ПДн автоматически");
+  $("#view").put(h("h1", null, "Где находятся ПДн"),
+    h("p", { class: "lead" }, "Автопоиск ищет ПДн по именам колонок и по содержимому (e-mail, телефоны, ИНН и СНИЛС с проверкой контрольной суммы, номера карт, паспорта, VIN, ФИО, адреса, тексты с ПДн). Предложения нужно подтвердить: уверенность показывает, насколько можно доверять. Каталог можно загрузить из файла и выгрузить."),
+    h("div", { class: "panel" }, h("div", { class: "pad" }, h("div", { class: "row" }, detect,
+      h("span", { class: "muted" }, `База: ${role === "a" ? "исходная" : "проверяемая"} · строк в выборке на таблицу:`),
+      h("select", { onchange: e => { nSample = +e.target.value; } }, [30, 50, 100, 200].map(v => h("option", { value: v, selected: v === nSample }, v))),
+      h("button", { class: "btn", onclick: () => file.click() }, "Загрузить каталог (CSV/JSON)"), file,
+      h("a", { class: "btn", href: `/api/pii/export?format=csv&sid=${SID}`, style: "text-decoration:none" }, "Скачать CSV"),
+      h("a", { class: "btn", href: `/api/pii/export?format=json&sid=${SID}`, style: "text-decoration:none" }, "Скачать JSON")), prog, msg)), out);
+  out.put(loading()); draw();
+};
+
+/* ---------- 4. проверка ---------- */
+const SEV = { crit: ["Критично", "raw"], warn: ["Настроить", "warn"], info: ["Заметка", ""], ok: ["В порядке", "safe"] };
+const RANK = { crit: 0, warn: 1, info: 2, ok: 3 };
+const worst = r => r.issues.length ? r.issues.reduce((m, i) => RANK[i.sev] < RANK[m] ? i.sev : m, "info") : "ok";
+let RESULT = null, FILT = { status: "attention", issue: "", q: "" };
+function metricLines(r) {
+  const m = r.metrics, L = [`Изменено: ${r.changed} из ${r.compared}`];
+  if (r.nulled) L.push(`Заменено на NULL: ${r.nulled}`);
+  if (m.shape_pct != null) L.push(`Формат сохранён у ${m.shape_pct}% изменённых значений`);
+  if (m.valid_a != null) L.push(`Контрольная сумма верна: исходные ${m.valid_a}% → после маскирования ${m.valid_b}%`);
+  if (m.distinct_a != null) L.push(`Уникальных значений: ${m.distinct_a}% → ${m.distinct_b}%`);
+  if (m.kept_avg != null) L.push(`Совпадающих символов: в среднем ${m.kept_avg} из ${m.len_avg}`);
+  for (const [k, v] of Object.entries(m.tokens || {})) L.push(`В тексте «${k}»: осталось исходных ${v[1]} из ${v[0]}`);
+  return L;
+}
+function exportCsv(rows, info) {
+  const esc = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const lines = [["Таблица", "Колонка", "Категория", "Статус", "Изменено, %", "Замечания", "Что сделать", "Рекомендуемый алгоритм"].map(esc).join(";")].concat(rows.map(r => [r.table, r.column, r.category, SEV[r.sev][0], r.pct ?? "",
+    r.issues.map(i => info[i.code].title + (i.detail ? " (" + i.detail + ")" : "")).join("; "), r.issues.map(i => info[i.code].advice).join(" "), r.issues.length ? r.algo : ""].map(esc).join(";")));
+  const a = h("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" })), download: "masking-diagnostics.csv" });
+  document.body.append(a); a.click(); a.remove();
+}
+PAGES.check = async t => {
+  if (!S.status.a || !S.status.b) { $("#view").put(h("h1", null, "Проверка"), h("div", { class: "banner" }, "Для проверки подключите обе базы на шаге 1.")); return; }
+  await refreshPii().catch(() => {});
+  const out = h("div", null), prog = h("div", null); let n = 50, extra = true; const open = new Set();
+  const run = h("button", { class: "btn primary", onclick: async () => {
+    run.disabled = true; out.put("");
+    try { const r = await runJob("analyze", { n, extra }, j => prog.put(h("div", null, `Сравниваю таблицы: ${j.done} из ${j.total} ${j.current ? "· " + j.current : ""}`, h("div", { class: "progress" }, h("i", { style: `width:${j.total ? 100 * j.done / j.total : 0}%` })))));
+      prog.put(""); RESULT = r; FILT = { status: "attention", issue: "", q: "" }; open.clear(); draw(); }
+    catch (e) { prog.put(""); out.put(errBox(e)); } finally { run.disabled = false; } } }, "Запустить проверку");
+  function detail(r, info) {
+    const adv = r.issues.filter(i => i.code !== "NODATA");
+    return h("div", { class: "dgrid" }, h("div", null, h("h3", null, "Примеры значений"),
+      h("table", { class: "dt" }, h("thead", null, h("tr", null, h("th", null, "До"), h("th", null, "После"))), h("tbody", null, r.examples.map(([x, y]) => h("tr", null, h("td", { class: "kraw" }, x ?? "—"), h("td", { class: "ksafe" }, y ?? h("span", { class: "nil" }, "NULL")))))),
+      h("h3", null, "Измерения"), h("ul", { class: "ml" }, metricLines(r).map(x => h("li", null, x)))),
+      h("div", null, h("h3", null, "Что донастроить"), adv.length ? h("ul", { class: "ml" }, adv.map(i => h("li", null, h("b", null, info[i.code].title), i.detail ? ` — ${i.detail}. ` : ". ", info[i.code].advice))) : h("p", { class: "muted" }, "Замечаний нет."),
+        h("h3", null, "Рекомендуемый алгоритм для «" + r.category + "»"), h("p", null, r.algo)));
+  }
+  function draw() {
+    if (!RESULT) { out.put(h("div", { class: "empty" }, "Задайте параметры и запустите проверку.")); return; }
+    const info = RESULT.issue_info;
+    const rows = RESULT.rows.map(r => ({ ...r, sev: worst(r), pct: r.compared ? Math.round(100 * r.changed / r.compared) : null }));
+    const main = rows.filter(r => !r.extra), extras = rows.filter(r => r.extra), cnt = k => main.filter(r => r.sev === k).length;
+    const groups = Object.keys(info).map(code => { const list = rows.filter(r => r.issues.some(i => i.code === code)); const rank = Math.min(...list.flatMap(r => r.issues.filter(i => i.code === code).map(i => RANK[i.sev])), 9); return { code, list, rank }; })
+      .filter(g => g.list.length && g.code !== "NODATA").sort((x, y) => x.rank - y.rank || y.list.length - x.list.length);
+    const vis = rows.filter(r => (FILT.status === "" || (FILT.status === "attention" ? RANK[r.sev] <= 1 : FILT.status === "crit" ? r.sev === "crit" : r.sev === "ok")) && (!FILT.issue || r.issues.some(i => i.code === FILT.issue)) && (!FILT.q || (r.table + "." + r.column).toLowerCase().includes(FILT.q.toLowerCase())))
+      .sort((x, y) => RANK[x.sev] - RANK[y.sev] || x.table.localeCompare(y.table));
+    const sel = (opts, val, on) => h("select", { onchange: e => on(e.target.value) }, opts.map(([v, nm]) => h("option", { value: v, selected: v === val }, nm)));
+    const body = h("tbody", null);
+    for (const r of vis) {
+      const key = r.table + "." + r.column, [sl, sc] = SEV[r.sev];
+      body.append(h("tr", { class: "click", onclick: () => { open.has(key) ? open.delete(key) : open.add(key); draw(); } },
+        h("td", null, h("span", { class: "muted" }, open.has(key) ? "▾ " : "▸ "), h("span", { class: "mono" }, key), r.extra ? h("span", { class: "chip", style: "margin-left:8px" }, "вне каталога") : null),
+        h("td", null, h("span", { class: "chip" }, r.category)), h("td", null, h("span", { class: "chip " + sc }, sl)),
+        h("td", { style: "min-width:140px" }, r.pct === null ? h("span", { class: "nil" }, "нет данных") : h("div", null, h("div", { class: "bar " + (r.pct === 100 ? "" : r.pct === 0 ? "none" : "part") }, h("i", { style: `width:${r.pct}%` })), `${r.pct}% (${r.changed} из ${r.compared})`)),
+        h("td", null, r.issues.length ? r.issues.map(i => h("span", { class: "chip " + SEV[i.sev][1], style: "margin:0 4px 4px 0", title: info[i.code].advice }, info[i.code].title)) : h("span", { class: "nil" }, "—"))));
+      if (open.has(key)) body.append(h("tr", { class: "detail" }, h("td", { colspan: 5 }, detail(r, info))));
+    }
+    out.put(
+      h("div", { class: "tiles" }, h("div", { class: "tile" }, h("b", null, main.length), "колонок с ПДн проверено"), h("div", { class: "tile good" }, h("b", null, cnt("ok")), "в порядке"),
+        h("div", { class: "tile " + (cnt("warn") ? "mid" : "") }, h("b", null, cnt("warn")), "нужно настроить"), h("div", { class: "tile " + (cnt("crit") ? "badt" : "") }, h("b", null, cnt("crit")), "критично: ПДн остались")),
+      RESULT.skipped.length ? h("div", { class: "banner" }, h("b", null, "Таблицы пропущены (нет ключа): "), RESULT.skipped.map(s => s.table).join(", "), ". Укажите ключ на шаге 2.") : null,
+      (RESULT.lost || []).length ? h("div", { class: "banner" }, h("b", null, "Потеря строк в целевой БД: "), RESULT.lost.map(l => `${l.table} (нет ${l.missing} из ${l.sampled} проверенных, например ключи ${l.examples.join(", ")})`).join("; "), ". Маскирование не должно удалять записи: проверьте фильтры и ограничения.") : null,
+      RESULT.errors.length ? h("div", { class: "banner" }, h("b", null, "Ошибки: "), RESULT.errors.map(e => `${e.table} (${e.error})`).join("; ")) : null,
+      h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "План доработок алгоритмов"), h("span", { class: "muted" }, "нажмите на пункт, чтобы отфильтровать колонки")),
+        groups.length ? h("div", { class: "plan" }, groups.map(g => { const [sl, sc] = SEV[Object.keys(RANK).find(k => RANK[k] === g.rank)];
+          return h("button", { class: "plan-item" + (FILT.issue === g.code ? " on" : ""), onclick: () => { FILT.issue = FILT.issue === g.code ? "" : g.code; FILT.status = ""; draw(); } },
+            h("div", null, h("span", { class: "chip " + sc }, sl), " ", h("b", null, info[g.code].title), h("span", { class: "muted" }, ` · колонок: ${g.list.length}`)), h("p", null, info[g.code].advice),
+            h("div", { class: "muted mono", style: "font-size:12px" }, g.list.slice(0, 5).map(r => r.table + "." + r.column).join(", ") + (g.list.length > 5 ? ` и ещё ${g.list.length - 5}` : ""))); })) :
+          h("div", { class: "pad" }, h("span", { class: "chip safe" }, "Замечаний нет"), " Все проверенные колонки замаскированы корректно.")),
+      RESULT.extra_checked || extras.length ? h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "ПДн вне каталога"), extras.length ? h("span", { class: "chip raw" }, `найдено в колонках: ${extras.length}`) : h("span", { class: "chip safe" }, "не найдено")),
+        h("div", { class: "pad muted" }, `Проверено текстовых колонок вне каталога: ${RESULT.extra_checked}. ` + (extras.length ? "В этих колонках остались исходные ПДн — добавьте их в каталог и правила маскирования." : "Исходных ПДн в них не осталось.")),
+        extras.length ? h("div", { class: "tw" }, h("table", { class: "dt" }, h("thead", null, h("tr", null, h("th", null, "Колонка"), h("th", null, "Что осталось"), h("th", null, "Пример"))),
+          h("tbody", null, extras.map(r => h("tr", null, h("td", { class: "mono" }, r.table + "." + r.column), h("td", null, Object.entries(r.metrics.tokens || {}).filter(([, v]) => v[1]).map(([k, v]) => h("span", { class: "chip raw", style: "margin-right:4px" }, `${k}: ${v[1]}`))), h("td", { class: "kraw" }, r.examples[0] ? r.examples[0][1] : "—")))))) : null) : null,
+      h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Колонки"), h("span", { class: "muted" }, `таблиц проверено: ${RESULT.tables}, выборка: ${RESULT.n} строк`)),
+        h("div", { class: "pad row", style: "margin:0" },
+          sel([["attention", "Требуют внимания"], ["crit", "Только критичные"], ["ok", "В порядке"], ["", "Все"]], FILT.status, v => { FILT.status = v; draw(); }),
+          sel([["", "Любое замечание"], ...Object.keys(info).map(k => [k, info[k].title])], FILT.issue, v => { FILT.issue = v; draw(); }),
+          h("input", { type: "search", placeholder: "таблица.колонка", value: FILT.q, style: "width:200px", oninput: e => { FILT.q = e.target.value; clearTimeout(draw.tm); draw.tm = setTimeout(() => { draw(); const i = $("input[type=search]", out); i && (i.focus(), i.setSelectionRange(99, 99)); }, 250); } }),
+          h("span", { class: "muted" }, `показано ${vis.length} из ${rows.length}`), h("button", { class: "btn", style: "margin-left:auto", onclick: () => exportCsv(rows.filter(r => r.issues.length), info) }, "Скачать CSV с замечаниями")),
+        vis.length ? h("div", { class: "tw" }, h("table", { class: "dt" }, h("thead", null, h("tr", null, ["Колонка", "Категория ПДн", "Статус", "Изменено", "Замечания"].map(x => h("th", null, x)))), body)) : h("div", { class: "empty" }, "Нет колонок с такими условиями.")));
+  }
+  $("#view").put(h("h1", null, "Проверка маскирования"),
+    h("p", { class: "lead" }, `Сравнивает случайную выборку строк (по ключу) в двух базах для ${S.pii.length} колонок из каталога ПДн и показывает, что замаскировано, что нет и какой алгоритм донастроить.`),
+    h("div", { class: "panel" }, h("div", { class: "pad" }, h("div", { class: "row" }, run, "Строк в выборке на таблицу:",
+      h("select", { onchange: e => { n = +e.target.value; } }, [25, 50, 100, 200, 500].map(v => h("option", { value: v, selected: v === n }, v))),
+      h("label", null, h("input", { type: "checkbox", checked: extra, onchange: e => { extra = e.target.checked; } }), " Искать остаточные ПДн в других текстовых колонках")), prog)), out);
+  draw();
+};
+
+/* ---------- запуск ---------- */
+async function render() {
+  const t = ++TOKEN, page = (location.hash.slice(2) || "connect").split("?")[0], key = PAGES[page] ? page : "connect";
+  drawHead(key); closeDrawer(); $("#view").put(loading());
+  try { await PAGES[key](t); } catch (e) { if (!stale(t)) $("#view").put(h("h1", null, "Ошибка"), errBox(e)); }
+}
+addEventListener("hashchange", render);
+(async () => {
+  try { const d = await api("GET", "dialects"); S.dialects = d.dialects; S.allowSqlite = d.allow_sqlite; S.cats = d.categories;
+    const st = await api("GET", "status"); S.status = st; if (st.a || st.b) { await refreshTables().catch(() => {}); await refreshPii().catch(() => {}); } }
+  catch (e) { $("#view").put(errBox(e)); return; }
+  render();
+})();
+</script>
+</body>
+</html>

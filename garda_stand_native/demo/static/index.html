@@ -1,0 +1,1066 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>АвтоПром ERP — демонстрационный стенд</title>
+<style>
+:root{
+  --ink:#17202a; --ink2:#44505e; --muted:#6b7683; --paper:#edf0f3; --panel:#fff; --line:#d5dbe2; --line2:#e6eaef;
+  --rail:#18232f; --rail-ink:#b9c5d1; --rail-hi:#fff;
+  --raw:#b42318; --raw-soft:#fdeceb; --safe:#0b7a6f; --safe-soft:#e0f3f0; --steel:#3b5168; --steel-soft:#e7edf3;
+  --warn:#9a5b00; --warn-soft:#fff3d6;
+  --mode:var(--steel); --mode-soft:var(--steel-soft); --on-mode:#fff;
+  --sans:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"Cascadia Mono","SFMono-Regular",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{--ink:#e7ecf1; --ink2:#b4bfcb; --muted:#8996a3; --paper:#0f161d; --panel:#17202a; --line:#2a3744; --line2:#222d38;
+    --rail:#0b1218; --raw:#ff8a7d; --raw-soft:#3a1c19; --safe:#4fd1c0; --safe-soft:#0f2f2b; --steel:#8fb0cf; --steel-soft:#1d2a38;
+    --warn:#f2b650; --warn-soft:#352a12; --on-mode:#0b1218}
+}
+body[data-kind=original]{--mode:var(--raw); --mode-soft:var(--raw-soft)}
+body[data-kind=masked]{--mode:var(--safe); --mode-soft:var(--safe-soft)}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--mode);outline-offset:2px}
+h1{font-size:22px;margin:0 0 4px;font-weight:650;letter-spacing:-.01em}
+h2{font-size:15px;margin:0 0 10px;font-weight:650}
+.muted{color:var(--muted)} .grow{flex:1;min-width:0}
+
+/* верхняя панель и переключатель БД */
+.top{display:flex;align-items:center;gap:20px;height:58px;padding:0 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:baseline;gap:10px;min-width:210px}
+.brand b{font-size:17px;letter-spacing:-.01em}
+.brand small{color:var(--muted);font-size:12px}
+.switch{display:flex;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg{display:flex;align-items:center;gap:9px;border:0;background:transparent;border-radius:7px;padding:6px 16px 6px 12px;cursor:pointer;text-align:left}
+.seg .dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
+.seg[data-kind=original] .dot{background:var(--raw)} .seg[data-kind=masked] .dot{background:var(--safe)}
+.seg.off .dot{background:transparent;border:2px solid var(--muted)}
+.seg b{display:block;font-weight:600;line-height:1.15} .seg small{display:block;color:var(--muted);font-size:11.5px;line-height:1.2}
+.seg[aria-pressed=true]{background:var(--panel);box-shadow:0 0 0 2px var(--mode),0 1px 3px rgba(0,0,0,.12)}
+.dbinfo{margin-left:auto;text-align:right;font-size:12px;color:var(--muted);line-height:1.3}
+.modebar{display:flex;align-items:center;gap:14px;padding:7px 18px;background:var(--mode-soft);border-bottom:3px solid var(--mode);font-size:13px}
+.modebar b{color:var(--mode)}
+.legend{margin-left:auto;display:flex;align-items:center;gap:7px;color:var(--ink2);font-size:12.5px}
+.sw{width:22px;height:12px;border-radius:2px;background:var(--mode-soft);border-left:3px solid var(--mode)}
+kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--panel)}
+
+/* каркас */
+.shell{display:grid;grid-template-columns:212px 1fr;height:calc(100% - 58px - 35px)}
+nav{background:var(--rail);padding:12px 0;overflow:auto}
+nav h3{margin:14px 18px 4px;font-size:12px;font-weight:600;color:#7b8a99}
+nav a{display:block;padding:7px 18px 7px 15px;color:var(--rail-ink);text-decoration:none;border-left:3px solid transparent}
+nav a:hover{color:var(--rail-hi);background:rgba(255,255,255,.05)}
+nav a.on{color:var(--rail-hi);border-left-color:var(--mode);background:rgba(255,255,255,.08)}
+main{overflow:auto;padding:20px 24px 40px}
+.lead{color:var(--ink2);margin:0 0 16px;max-width:76ch}
+
+/* блоки */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:16px}
+.panel>.hd{padding:11px 14px;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:10px}
+.panel>.hd h2{margin:0}
+.pad{padding:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.stat b{display:block;font-size:24px;font-weight:650;letter-spacing:-.02em}
+.stat span{color:var(--muted);font-size:12.5px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px 13px;cursor:pointer}
+.btn:hover{border-color:var(--muted)} .btn[disabled]{opacity:.45;cursor:default}
+.btn.primary{background:var(--mode);border-color:var(--mode);color:var(--on-mode)}
+input,select{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:6px 10px;min-width:0}
+input[type=search]{min-width:260px}
+.chip{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;background:var(--steel-soft);color:var(--steel);white-space:nowrap}
+.chip.raw{background:var(--raw-soft);color:var(--raw)} .chip.safe{background:var(--safe-soft);color:var(--safe)} .chip.warn{background:var(--warn-soft);color:var(--warn)}
+.banner{border:1px solid var(--raw);background:var(--raw-soft);color:var(--ink);border-radius:8px;padding:10px 14px;margin-bottom:14px}
+.banner b{color:var(--raw)}
+.empty,.loading{padding:22px 14px;color:var(--muted)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--mode);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}} @media (prefers-reduced-motion:reduce){.spin{animation:none}}
+
+/* таблицы данных */
+.tw{overflow:auto;max-width:100%}
+table.dt{border-collapse:collapse;width:100%;font-size:13px}
+.tw .dt th{position:sticky;top:0}
+.dt th{background:var(--panel);text-align:left;font-weight:600;color:var(--ink2);padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.dt td{padding:6px 10px;border-bottom:1px solid var(--line2);vertical-align:top;max-width:340px}
+.dt tr.click{cursor:pointer} .dt tr.click:hover td{background:var(--steel-soft)}
+.dt th.pii,.dt td.pii,dd.pii,dt.pii{background:var(--mode-soft)}
+.dt td.kraw,dd.kraw{background:var(--raw-soft)} .dt td.ksafe,dd.ksafe{background:var(--safe-soft)} .dt td.nw{white-space:nowrap}
+.pdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mode);margin-left:6px;vertical-align:1px}
+.nil{color:var(--muted)} .num{text-align:right} .mono{font-family:var(--mono);font-size:12.5px}
+.clip{display:inline-block;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;vertical-align:bottom}
+.clip.open{white-space:normal;max-width:none;display:inline}
+.vb{margin-left:6px;font-size:11.5px;border-radius:4px;padding:0 5px;white-space:nowrap}
+.vb.ok{background:var(--safe-soft);color:var(--safe)} .vb.bad{background:var(--warn-soft);color:var(--warn)}
+.pager{display:flex;align-items:center;gap:10px;margin:-6px 0 16px}
+
+/* карточка записи */
+.scrim{position:fixed;inset:var(--hdr,93px) 0 0 0;background:rgba(8,14,20,.35);display:none;z-index:20}
+.drawer{position:fixed;top:var(--hdr,93px);right:0;bottom:0;width:min(680px,100%);background:var(--paper);z-index:21;display:none;flex-direction:column;box-shadow:-8px 0 30px rgba(0,0,0,.25);border-top:4px solid var(--mode)}
+.drawer.open,.scrim.open{display:flex} .scrim.open{display:block}
+.dhead{display:flex;align-items:flex-start;gap:12px;padding:14px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+.dhead h2{font-size:18px;margin:0}
+.dbody{padding:16px 18px 30px;overflow:auto;flex:1}
+.x-close{margin-left:auto;border:0;background:transparent;font-size:22px;line-height:1;cursor:pointer;color:var(--muted);padding:2px 6px}
+dl.kv{display:grid;grid-template-columns:minmax(130px,200px) 1fr;margin:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+dl.kv dt,dl.kv dd{margin:0;padding:6px 12px;border-bottom:1px solid var(--line2)}
+dl.kv dt{color:var(--muted)} dl.kv dd{word-break:break-word}
+details.sec{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-top:12px}
+details.sec>summary{cursor:pointer;padding:9px 14px;font-weight:600;list-style:none;display:flex;gap:10px;align-items:center}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::before{content:"▸";color:var(--muted)} details.sec[open]>summary::before{content:"▾"}
+details.sec .count{font-weight:400;color:var(--muted);font-size:12.5px}
+
+/* список таблиц */
+.split{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+.tlist{max-height:calc(100vh - 230px);overflow:auto}
+.tlist button{display:flex;width:100%;gap:8px;align-items:baseline;border:0;border-bottom:1px solid var(--line2);background:transparent;padding:7px 12px;text-align:left;cursor:pointer}
+.tlist button:hover{background:var(--steel-soft)} .tlist button.on{background:var(--mode-soft);box-shadow:inset 3px 0 0 var(--mode)}
+.tlist small{margin-left:auto;color:var(--muted)}
+
+/* сравнение и отчёт */
+.diff td.s{white-space:nowrap}
+.bar{height:8px;border-radius:4px;background:var(--line2);overflow:hidden;min-width:90px}
+.bar i{display:block;height:100%;background:var(--safe)} .bar.part i{background:#d08a00} .bar.none i{background:var(--raw)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.tile{border-radius:8px;padding:12px 14px;border:1px solid var(--line);background:var(--panel)}
+.tile b{font-size:26px;display:block;letter-spacing:-.02em}
+.tile.good{border-color:var(--safe);background:var(--safe-soft)} .tile.badt{border-color:var(--raw);background:var(--raw-soft)} .tile.mid{border-color:#d08a00;background:var(--warn-soft)}
+code.def{display:block;font:12px var(--mono);white-space:pre-wrap;word-break:break-word;color:var(--ink2);padding:6px 0}
+.fn{display:flex;gap:10px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+.fn code{font:12.5px var(--mono)}
+.plan{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;padding:14px}
+.plan-item{text-align:left;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:11px 13px;cursor:pointer}
+.plan-item:hover{border-color:var(--muted)} .plan-item.on{border-color:var(--mode);box-shadow:0 0 0 2px var(--mode-soft)}
+.plan-item p{margin:6px 0 8px;color:var(--ink2);font-size:13px}
+tr.detail td{background:var(--paper);padding:14px 16px;max-width:none;white-space:normal}
+.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:20px} .dgrid h3{font-size:13px;margin:0 0 6px;color:var(--ink2)} .dgrid h3:not(:first-child){margin-top:14px}
+.ml{margin:0;padding-left:18px} .ml li{margin-bottom:4px}
+@media (max-width:900px){.dgrid{grid-template-columns:1fr}}
+@media (max-width:900px){
+  .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr} nav{display:flex;overflow:auto;padding:0} nav h3{display:none} nav a{white-space:nowrap}
+  .top{flex-wrap:wrap;height:auto;padding:8px 12px} .brand small,.dbinfo{display:none} .split{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>АвтоПром</b><small>ERP · демонстрационный стенд</small></div>
+  <div class="switch" id="switch" role="group" aria-label="Выбор базы данных"></div>
+  <div class="dbinfo" id="dbinfo"></div>
+</header>
+<div class="modebar" id="modebar"></div>
+<div class="shell">
+  <nav id="nav" aria-label="Разделы"></nav>
+  <main id="view"></main>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-live="polite"></aside>
+
+<script>
+"use strict";
+/* ---------- утилиты ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(Infinity)) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return e;
+}
+/* вставка узлов: пропускает null/false и разворачивает массивы */
+Element.prototype.put = function (...n) { this.replaceChildren(...n.flat(Infinity).filter(x => x != null && x !== false)); return this; };
+const nf = new Intl.NumberFormat("ru-RU");
+const fmtNum = n => n == null ? "—" : nf.format(n);
+const fmtBytes = b => b == null ? "—" : b >= 2 ** 30 ? (b / 2 ** 30).toFixed(1) + " ГБ" : (b / 2 ** 20).toFixed(0) + " МБ";
+const loading = (t = "Загрузка…") => h("div", { class: "loading" }, h("span", { class: "spin" }), t);
+
+async function api(path, params = {}) {
+  const u = new URL("/api/" + path, location.origin);
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") u.searchParams.set(k, v);
+  const r = await fetch(u);
+  let j; try { j = await r.json(); } catch { throw new Error("Сервер вернул неожиданный ответ"); }
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+const errorBox = e => h("div", { class: "banner" }, h("b", null, "Не удалось получить данные. "), e.message || String(e));
+
+/* ---------- подписи ---------- */
+const LABELS = {
+  id: "№", last_name: "Фамилия", first_name: "Имя", middle_name: "Отчество", gender: "Пол", birth_date: "Дата рождения", inn: "ИНН", snils: "СНИЛС",
+  phone: "Телефон", email: "E-mail", address: "Адрес", city: "Город", registered_at: "Дата регистрации", notes: "Заметки", updated_at: "Обновлено",
+  series: "Серия", number_: "Номер", issued_by: "Кем выдан", issue_date: "Дата выдачи", dept_code: "Код подразделения", license_no: "Номер ВУ",
+  category: "Категория", valid_till: "Действует до", valid_from: "Действует с", kind: "Тип", is_primary: "Основной", contact_fio: "Контактное лицо", preferred: "Предпочтительный",
+  card_no: "Номер карты", holder_name: "Владелец карты", expiry: "Срок действия", consent_type_id: "Вид согласия", given_at: "Дата согласия", ip_address: "IP-адрес",
+  revoked_at: "Отозвано", file_name: "Файл", uploaded_at: "Загружен", file_hash: "Хэш файла", document_type_id: "Тип документа", contract_no: "Номер договора",
+  signed_at: "Дата подписания", amount: "Сумма", payment_card: "Карта оплаты", delivery_address: "Адрес доставки", comment: "Комментарий", opened_at: "Открыт",
+  closed_at: "Закрыт", mileage_km: "Пробег, км", total_cost: "Стоимость", contact_phone: "Телефон для связи", status: "Статус", status_id: "Статус",
+  created_at: "Создано", channel: "Канал", contact_email: "E-mail для связи", subject: "Тема", body: "Текст обращения", author: "Автор", ts: "Время", message: "Сообщение",
+  started_at: "Начало", duration_s: "Длительность, с", recording_path: "Запись разговора", transcript: "Расшифровка", vin: "VIN", model_id: "Модель", trim_id: "Комплектация",
+  color_id: "Цвет", production_year: "Год выпуска", reg_plate: "Госномер", sts_no: "СТС", pts_no: "ПТС", policy_no: "Номер полиса", premium: "Премия", insured_fio: "Страхователь",
+  driver_license: "Водительское удостоверение", claim_date: "Дата обращения", defect_type_id: "Тип дефекта", department_id: "Подразделение", position_id: "Должность",
+  plant_id: "Завод", salary: "Оклад", hire_date: "Дата приёма", bank_name: "Банк", account_no: "Расчётный счёт", check_date: "Дата осмотра", clinic: "Клиника",
+  diagnosis: "Диагноз", fit_for_work: "Годен к работе", doctor_name: "Врач", sick_leave_no: "Номер больничного", date_from: "С", date_to: "По", relative_fio: "Родственник",
+  relation: "Степень родства", template_hash: "Биометрический шаблон", enrolled_at: "Внесён", login: "Логин", password_hash: "Хэш пароля", last_login_ip: "IP последнего входа",
+  device_imei: "IMEI", lat: "Широта", lon: "Долгота", speed_kmh: "Скорость, км/ч", odometer_km: "Одометр, км", driver_phone: "Телефон водителя", payload: "Данные бортовой системы",
+  gross: "Начислено", tax: "НДФЛ", net: "К выплате", period_start: "Период с", order_id: "Заказ", customer_id: "Клиент", vehicle_id: "Автомобиль", employee_id: "Сотрудник",
+  ticket_id: "Обращение", engine_type_id: "Двигатель", payment_method_id: "Способ оплаты", region_id: "Регион", fit: "Годен", hours: "Часы", role: "Роль", title: "Название",
+  loyalty_level: "Уровень", points: "Баллы", rating: "Оценка", username: "Пользователь", device_model: "Устройство", os: "ОС"
+};
+const label = n => LABELS[n] || n;
+const DICTMAP = { model_id: "vehicle_models", plant_id: "plants", department_id: "departments", position_id: "positions", color_id: "colors", engine_type_id: "engine_types",
+  status_id: "order_statuses", old_status_id: "order_statuses", new_status_id: "order_statuses", payment_method_id: "payment_methods", service_type_id: "service_types",
+  region_id: "regions", country_id: "countries", trim_id: "vehicle_trims", shift_type_id: "shift_types", document_type_id: "document_types", consent_type_id: "consent_types",
+  company_id: "insurance_companies", leave_type_id: "leave_types", course_id: "training_courses", dtc_code_id: "dtc_codes", defect_type_id: "defect_types" };
+function dictFor(table, col) {
+  if (col === "category_id") return table === "support_tickets" ? "ticket_categories" : table === "parts" ? "part_categories" : null;
+  return DICTMAP[col];
+}
+
+/* ---------- проверка форматов (контрольные суммы) ---------- */
+const V = {
+  inn(s) {
+    s = String(s).replace(/\D/g, ""); const d = [...s].map(Number);
+    if (s.length === 12) {
+      const c = w => w.reduce((a, x, i) => a + x * d[i], 0) % 11 % 10;
+      return c([7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === d[10] && c([3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) === d[11];
+    }
+    if (s.length === 10) return [2, 4, 10, 3, 5, 9, 4, 6, 8].reduce((a, x, i) => a + x * d[i], 0) % 11 % 10 === d[9];
+    return false;
+  },
+  snils(s) {
+    const d = String(s).replace(/\D/g, ""); if (d.length !== 11) return false;
+    let sum = 0; for (let i = 0; i < 9; i++) sum += (9 - i) * +d[i];
+    let c = sum < 100 ? sum : (sum === 100 || sum === 101 ? 0 : sum % 101); if (c === 100) c = 0;
+    return c === +d.slice(9);
+  },
+  luhn(s) {
+    const d = String(s).replace(/\D/g, ""); if (d.length < 13) return false;
+    let sum = 0; for (let i = 0; i < d.length; i++) { let n = +d[d.length - 1 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; }
+    return sum % 10 === 0;
+  },
+  vin(s) {
+    s = String(s).toUpperCase(); if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(s)) return false;
+    const tv = [1,2,3,4,5,6,7,8,0,1,2,3,4,5,0,7,0,9,2,3,4,5,6,7,8,9], w = [8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
+    let sum = 0; for (let i = 0; i < 17; i++) { const c = s[i]; sum += (/\d/.test(c) ? +c : tv[c.charCodeAt(0) - 65]) * w[i]; }
+    const r = sum % 11; return s[8] === (r === 10 ? "X" : String(r));
+  }
+};
+function validatorFor(name) {
+  if (/(^|_)inn$/.test(name)) return ["ИНН", V.inn];
+  if (name === "snils") return ["СНИЛС", V.snils];
+  if (/(card_no|payment_card)$/.test(name)) return ["номер карты", V.luhn];
+  if (name === "vin") return ["VIN", V.vin];
+  return null;
+}
+
+/* ---------- состояние ---------- */
+const S = { conns: [], db: null, pii: {}, dicts: {}, pings: {} };
+const kindOf = k => (S.conns.find(c => c.key === k) || {}).kind || "other";
+const connOf = k => S.conns.find(c => c.key === k);
+let TOKEN = 0;
+const stale = t => t !== TOKEN;
+function mount(t, ...nodes) { if (stale(t)) return false; $("#view").put(...nodes); return true; }
+const go = p => { location.hash = "#" + p; };
+
+/* ---------- отображение значений ---------- */
+const STATUS_RU = { open: "Открыто", in_progress: "В работе", closed: "Закрыто", active: "Работает", dismissed: "Уволен", on_leave: "В отпуске", customer: "Клиент", agent: "Оператор" };
+function valueNode(v, col, table, full, friendly) {
+  const span = h("span", null);
+  if (v === null || v === undefined) { span.append(h("span", { class: "nil" }, "—")); return span; }
+  let text; const dk = dictFor(table, col.name);
+  if (dk && S.dicts[dk] && S.dicts[dk][String(v)] !== undefined) { text = S.dicts[dk][String(v)]; span.title = "№ " + v; }
+  else if (friendly && (col.name === "status" || col.name === "author") && STATUS_RU[v]) { text = STATUS_RU[v]; span.title = String(v); }
+  else if (typeof v === "boolean") text = v ? "да" : "нет";
+  else if (typeof v === "object") text = JSON.stringify(v);
+  else text = String(v);
+  if (!full && text.length > 70) {
+    const c = h("span", { class: "clip", title: "Нажмите, чтобы развернуть", onclick: e => { e.stopPropagation(); c.classList.toggle("open"); } }, text);
+    span.append(c);
+  } else span.append(text);
+  const vd = typeof v === "string" ? validatorFor(col.name) : null;
+  if (vd) { const ok = vd[1](v); span.append(h("span", { class: "vb " + (ok ? "ok" : "bad"), title: ok ? `${vd[0]}: контрольная сумма верна` : `${vd[0]}: контрольная сумма не сходится` }, ok ? "✓ формат" : "✕ формат")); }
+  if (col.name === "id" || col.name === "vin") span.classList.add("mono");
+  return span;
+}
+function colsFromRows(rows, table) {
+  const pii = S.pii[table] || {};
+  return Object.keys(rows[0] || {}).map(k => ({ name: k, type: "", pii: pii[k] || null }));
+}
+function tdClass(v, c, table) {
+  const cls = [];
+  if (c.pii) cls.push("pii");
+  if (typeof v === "number" && !dictFor(table, c.name)) cls.push("num");
+  if (v != null && typeof v !== "object" && String(v).length <= 40) cls.push("nw");
+  return cls.join(" ");
+}
+function dataTable({ columns, rows, table, onRow, labels, empty }) {
+  if (!rows.length) return h("div", { class: "empty" }, empty || "Нет записей");
+  const head = h("tr", null, columns.map(c => h("th", { class: c.pii ? "pii" : "", title: c.pii ? "ПДн: " + c.pii : c.type }, labels ? label(c.name) : c.name, c.pii ? h("i", { class: "pdot" }) : null)));
+  const body = rows.map(r => h("tr", { class: onRow ? "click" : "", onclick: onRow ? () => onRow(r) : null },
+    columns.map(c => h("td", { class: tdClass(r[c.name], c, table) }, valueNode(r[c.name], c, table, false, labels)))));
+  return h("div", { class: "tw" }, h("table", { class: "dt" }, h("thead", null, head), h("tbody", null, body)));
+}
+function kvGrid(columns, row, table) {
+  return h("dl", { class: "kv" }, columns.flatMap(c => [
+    h("dt", { class: c.pii ? "pii" : "", title: c.pii ? "ПДн: " + c.pii : "" }, label(c.name), c.pii ? h("i", { class: "pdot" }) : null),
+    h("dd", { class: c.pii ? "pii" : "" }, valueNode(row[c.name], c, table, true, true))]));
+}
+
+/* ---------- боковая карточка ---------- */
+let drawerClose = null;
+function openDrawer({ title, sub, body, onClose }) {
+  const d = $("#drawer"), conn = connOf(S.db);
+  const titleEl = h("h2", null, title);
+  d.put(
+    h("div", { class: "dhead" }, h("div", null, titleEl, h("div", { class: "muted" }, sub || "", " ", h("span", { class: "chip " + (conn.kind === "original" ? "raw" : conn.kind === "masked" ? "safe" : "") }, conn.label))),
+      h("button", { class: "x-close", title: "Закрыть (Esc)", onclick: () => closeDrawer(true) }, "×")), body);
+  d.classList.add("open"); $("#scrim").classList.add("open"); drawerClose = onClose;
+  return { setTitle: t => { titleEl.textContent = t; } };
+}
+function closeDrawer(user) {
+  $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open");
+  const cb = drawerClose; drawerClose = null; if (user && cb) cb();
+}
+$("#scrim").addEventListener("click", () => closeDrawer(true));
+addEventListener("keydown", e => {
+  if (e.key === "Escape") closeDrawer(true);
+  if ((e.key === "m" || e.key === "M" || e.key === "ь" || e.key === "Ь") && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && S.conns.length > 1) {
+    const i = S.conns.findIndex(c => c.key === S.db); setDb(S.conns[(i + 1) % S.conns.length].key);
+  }
+});
+
+/* ---------- страницы ---------- */
+const PAGES = {};
+const STAT_LABELS = { customers: "Клиенты", employees: "Сотрудники", vehicles: "Автомобили", sales_contracts: "Договоры", service_orders: "Заказ-наряды", support_tickets: "Обращения", telematics_events: "События телематики" };
+
+PAGES.overview = async t => {
+  const d = await api("dashboard", { db: S.db });
+  const conn = connOf(S.db), ping = S.pings[S.db] || {};
+  mount(t,
+    h("h1", null, "Обзор"),
+    h("p", { class: "lead" }, "Корпоративная система автопроизводителя: клиенты, сотрудники, автомобили, сервис и поддержка. Все данные синтетические. Откройте любую запись, затем переключите базу сверху — те же данные появятся в другом виде."),
+    h("div", { class: "stats" },
+      d.cards.map(c => h("div", { class: "stat" }, h("b", null, c.rows == null || c.rows < 0 ? "—" : fmtNum(c.rows)), h("span", null, STAT_LABELS[c.table] || c.table)))),
+    h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Последние обращения в поддержку")),
+      d.tickets_error ? h("div", { class: "pad" }, errorBox(new Error(d.tickets_error))) :
+        dataTable({ columns: colsFromRows(d.tickets, "support_tickets"), rows: d.tickets, table: "support_tickets", labels: true, onRow: r => go("/tickets/" + r.id) })),
+    h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Последние заказ-наряды")),
+      d.orders_error ? h("div", { class: "pad" }, errorBox(new Error(d.orders_error))) :
+        dataTable({ columns: colsFromRows(d.orders, "service_orders"), rows: d.orders, table: "service_orders", labels: true })));
+};
+
+const ENTUI = {
+  customers: { type: "customer", title: "Клиенты", single: "Клиент", table: "customers", hint: "Фамилия или номер клиента", random: "Случайный клиент", head: r => [r.last_name, r.first_name, r.middle_name].filter(Boolean).join(" ") || "Клиент №" + r.id },
+  employees: { type: "employee", title: "Сотрудники", single: "Сотрудник", table: "employees", hint: "Фамилия или номер сотрудника", random: "Случайный сотрудник", head: r => [r.last_name, r.first_name, r.middle_name].filter(Boolean).join(" ") || "Сотрудник №" + r.id },
+  vehicles: { type: "vehicle", title: "Автомобили", single: "Автомобиль", table: "vehicles", hint: "VIN (17 символов) или номер", random: "Случайный автомобиль", head: r => r.vin || "Автомобиль №" + r.id },
+  tickets: { type: "ticket", title: "Обращения в поддержку", single: "Обращение", table: "support_tickets", hint: "Номер обращения", random: "Случайное обращение", head: r => "Обращение №" + r.id }
+};
+const LISTS = {};
+async function pageEntities(t, key, rest) {
+  const cfg = ENTUI[key], st = LISTS[key] ||= { q: "", cursors: [0], page: 0 };
+  const box = h("div", { class: "panel" }), pager = h("div", { class: "pager" });
+  const input = h("input", { type: "search", placeholder: cfg.hint, value: st.q, "aria-label": cfg.hint });
+  const reset = () => { st.cursors = [0]; st.page = 0; };
+  const form = h("form", { class: "row", onsubmit: e => { e.preventDefault(); st.q = input.value.trim(); reset(); load(); } },
+    input, h("button", { class: "btn primary", type: "submit" }, "Найти"),
+    h("button", { class: "btn", type: "button", onclick: () => { st.q = ""; input.value = ""; reset(); load(); } }, "Сбросить"),
+    h("button", { class: "btn", type: "button", onclick: async () => { try { go(`/${key}/${(await api("random-id", { db: S.db, name: cfg.table })).id}`); } catch (e) { box.put(errorBox(e)); } } }, cfg.random));
+  mount(t, h("h1", null, cfg.title), h("p", { class: "lead" }, "Выберите запись, чтобы открыть карточку. Столбцы с персональными данными выделены цветом."), form, box, pager);
+  async function load() {
+    box.put(loading());
+    try {
+      const d = await api("entities", { db: S.db, type: cfg.type, q: st.q, after: st.cursors[st.page] });
+      if (stale(t)) return;
+      box.put(dataTable({ columns: d.columns, rows: d.rows, table: d.table, labels: true, onRow: r => go(`/${key}/${r.id}`), empty: "Ничего не найдено. Попробуйте другой запрос — в замаскированной базе фамилии могут отличаться." }));
+      pager.put(
+        h("button", { class: "btn", disabled: st.page === 0, onclick: () => { st.page--; load(); } }, "← Назад"),
+        h("span", { class: "muted" }, "Страница " + (st.page + 1)),
+        h("button", { class: "btn", disabled: !d.next, onclick: () => { st.cursors[st.page + 1] = d.next; st.page++; load(); } }, "Дальше →"));
+    } catch (e) { if (!stale(t)) box.put(errorBox(e)); }
+  }
+  load();
+  if (rest[0]) openEntity(t, key, rest[0]);
+}
+async function openEntity(t, key, id) {
+  const cfg = ENTUI[key], body = h("div", { class: "dbody" }, loading());
+  const dr = openDrawer({ title: `${cfg.single} №${id}`, sub: "Карточка записи в базе", body, onClose: () => go("/" + key) });
+  try {
+    const d = await api("entity", { db: S.db, type: cfg.type, id });
+    if (stale(t)) return;
+    dr.setTitle(cfg.head(d.row));
+    body.put(kvGrid(d.columns, d.row, d.table), ...d.sections.map(s => h("details", { class: "sec", open: s.rows.length > 0 },
+      h("summary", null, s.title, h("span", { class: "count" }, s.error ? "ошибка" : s.rows.length)),
+      s.error ? h("div", { class: "pad muted" }, s.error) : dataTable({ columns: colsFromRows(s.rows, s.table), rows: s.rows, table: s.table, labels: true }))));
+  } catch (e) { if (!stale(t)) body.put(errorBox(e), h("p", { class: "muted" }, "Возможно, этой записи нет в выбранной базе. Переключите базу или откройте другую запись.")); }
+}
+for (const k of Object.keys(ENTUI)) PAGES[k] = (t, rest) => pageEntities(t, k, rest);
+
+PAGES.tables = async (t, rest) => {
+  const list = await api("tables", { db: S.db });
+  let cur = rest[0] || null, filter = "", after = [0], page = 0, jump = "";
+  const right = h("div", null), listEl = h("div", { class: "tlist" });
+  const search = h("input", { type: "search", placeholder: "Найти таблицу", oninput: e => { filter = e.target.value.toLowerCase(); drawList(); } });
+  function drawList() {
+    listEl.put(...list.filter(x => x.name.includes(filter) || (x.comment || "").toLowerCase().includes(filter)).map(x =>
+      h("button", { class: x.name === cur ? "on" : "", title: x.comment || "", onclick: () => { cur = x.name; after = [0]; page = 0; jump = ""; drawList(); drawTable(); } },
+        x.name, x.pii_columns ? h("span", { class: "chip raw", title: "Колонок с ПДн" }, x.pii_columns) : null, h("small", null, x.rows >= 0 && x.rows != null ? fmtNum(x.rows) : ""))));
+  }
+  async function drawTable() {
+    if (!cur) { right.put(h("div", { class: "empty" }, "Выберите таблицу слева")); return; }
+    right.put(loading());
+    try {
+      const jid = jump && /^\d+$/.test(jump) ? jump : null;
+      const d = await api("table", { db: S.db, name: cur, after: after[page], id: jid, limit: 25 });
+      if (stale(t)) return;
+      const meta = list.find(x => x.name === cur) || {};
+      const jumpIn = h("input", { type: "search", placeholder: "Перейти к №", value: jump, style: "min-width:120px;width:120px" });
+      right.put(
+        h("h2", null, cur, h("span", { class: "muted" }, meta.comment ? " — " + meta.comment : "")),
+        h("form", { class: "row", onsubmit: e => { e.preventDefault(); jump = jumpIn.value.trim(); after = [0]; page = 0; drawTable(); } }, jumpIn, h("button", { class: "btn", type: "submit" }, "Перейти")),
+        h("div", { class: "panel" }, dataTable({ columns: d.columns, rows: d.rows, table: cur, onRow: r => openDrawer({ title: `${cur} №${r.id}`, sub: "Запись таблицы", body: h("div", { class: "dbody" }, kvGrid(d.columns, r, cur)) }) })),
+        h("div", { class: "pager" },
+          h("button", { class: "btn", disabled: page === 0 && !jid, onclick: () => { jump = ""; if (page > 0) page--; else after = [0]; drawTable(); } }, "← Назад"),
+          h("button", { class: "btn", disabled: !d.next, onclick: () => { jump = ""; after[page + 1] = d.next; page++; drawTable(); } }, "Дальше →")));
+    } catch (e) { if (!stale(t)) right.put(errorBox(e)); }
+  }
+  mount(t, h("h1", null, "Таблицы"), h("p", { class: "lead" }, "Все таблицы схемы. Число рядом с названием — сколько колонок содержит персональные данные, справа — примерное число строк."),
+    h("div", { class: "split" }, h("div", null, h("div", { class: "row" }, search), h("div", { class: "panel" }, listEl)), right));
+  drawList(); drawTable();
+};
+
+PAGES.objects = async t => {
+  const o = await api("objects", { db: S.db });
+  const out = h("div", null);
+  const run = async (path, params, title) => {
+    out.put(loading());
+    try { const d = await api(path, { db: S.db, ...params }); if (stale(t)) return;
+      out.put(h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, title)), dataTable({ columns: d.columns.map(c => ({ ...c, pii: null })), rows: d.rows, table: "", empty: "Пустой результат" })));
+    } catch (e) { if (!stale(t)) out.put(errorBox(e)); }
+  };
+  const fnRow = f => {
+    const inp = f.callable ? h("input", { type: f.arg_type === "bigint" ? "number" : "text", placeholder: f.arg_type === "bigint" ? "№ записи" : "значение", style: "width:200px" }) : null;
+    return h("div", { class: "fn" }, h("code", null, `${f.name}(${f.args})`), h("span", { class: "chip" }, f.kind === "procedure" ? "процедура" : "функция"),
+      f.callable ? [inp, h("button", { class: "btn", onclick: () => inp.value && run("call", { name: f.name, arg: inp.value }, `${f.name}(${inp.value})`) }, "Выполнить")] : null);
+  };
+  mount(t, h("h1", null, "Объекты базы данных"),
+    h("p", { class: "lead" }, "Представления, функции и триггеры схемы. Выполните функцию или откройте представление, а затем переключите базу и повторите — так видно, как маскирование влияет на бизнес-логику."),
+    o.views_error ? errorBox(new Error(o.views_error)) : null,
+    h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Представления"), h("span", { class: "muted" }, "нажмите, чтобы увидеть первые 20 строк")),
+      h("div", { class: "pad row", style: "margin:0" }, o.views.map(v => h("button", { class: "btn", onclick: () => run("view", { name: v.name, limit: 20 }, v.name) }, v.name, v.kind === "materialized" ? " (матер.)" : "")))),
+    out,
+    h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Функции и процедуры")), o.functions.map(fnRow)),
+    h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Триггеры")), o.triggers.map(r => h("details", { class: "fn", style: "display:block" }, h("summary", { style: "cursor:pointer" }, h("code", null, `${r.table_name} · ${r.name}`)), h("code", { class: "def" }, r.definition))),
+      o.triggers.length ? null : h("div", { class: "empty" }, "Триггеры не найдены. Запустите auto_objects.sql.")));
+};
+
+let PII_SAMPLES = false;
+PAGES.pii = async t => {
+  let cat = "", samples = null;
+  const rows = Object.entries(S.pii).flatMap(([tb, cols]) => Object.entries(cols).map(([c, k]) => ({ tb, c, k })));
+  const cats = [...new Set(rows.map(r => r.k))].sort();
+  const body = h("div", { class: "panel" });
+  const sel = h("select", { "aria-label": "Категория ПДн", onchange: e => { cat = e.target.value; draw(); } },
+    h("option", { value: "" }, `Все категории (${rows.length})`), cats.map(k => h("option", { value: k }, `${k} (${rows.filter(r => r.k === k).length})`)));
+  const btn = h("button", { class: "btn primary", onclick: loadSamples }, "Показать образцы значений");
+  async function loadSamples() {
+    btn.disabled = true; btn.textContent = "Загружаю образцы…";
+    try { samples = await api("pii-samples", { db: S.db, limit: 2 }); PII_SAMPLES = true; }
+    catch (e) { body.put(errorBox(e)); btn.disabled = false; btn.textContent = "Показать образцы значений"; return; }
+    if (stale(t)) return;
+    btn.textContent = "Образцы загружены"; draw();
+  }
+  function draw() {
+    const vis = rows.filter(r => !cat || r.k === cat);
+    const sampleCell = r => { const s = samples && samples[r.tb]; if (!s) return h("td", { class: "nil" }, "—"); if (s.error) return h("td", { class: "nil" }, s.error);
+      return h("td", { class: "pii" }, s.map(x => h("div", null, valueNode(x[r.c], { name: r.c, pii: r.k }, r.tb)))); };
+    body.put(h("div", { class: "tw" }, h("table", { class: "dt" },
+      h("thead", null, h("tr", null, h("th", null, "Таблица"), h("th", null, "Колонка"), h("th", null, "Категория ПДн"), h("th", null, "Образцы значений в базе «" + connOf(S.db).label + "»"))),
+      h("tbody", null, vis.map(r => h("tr", null, h("td", { class: "mono" }, r.tb), h("td", { class: "mono" }, r.c), h("td", null, h("span", { class: "chip" }, r.k)), sampleCell(r)))))));
+  }
+  mount(t, h("h1", null, "Каталог ПДн"),
+    h("p", { class: "lead" }, `Эталонный перечень: ${rows.length} колонок с персональными данными в ${Object.keys(S.pii).length} таблицах. Его можно сверить с результатами сканера данных. Загрузите образцы и переключите базу — значения изменятся.`),
+    h("div", { class: "row" }, sel, btn), body);
+  draw();
+  if (PII_SAMPLES) loadSamples();
+};
+
+/* сравнение двух баз */
+function dbSelect(id, val) { return h("select", { id, "aria-label": "База" }, S.conns.map(c => h("option", { value: c.key, selected: c.key === val }, c.label))); }
+const defaultAB = () => [(S.conns.find(c => c.kind === "original") || S.conns[0]).key, (S.conns.find(c => c.kind === "masked") || S.conns[S.conns.length - 1]).key];
+PAGES.compare = async (t, rest, params) => {
+  const tabs = (await api("tables", { db: S.db })).filter(x => x.pii_columns > 0);
+  const [da, dbb] = defaultAB();
+  const selA = dbSelect("sa", params.get("a") || da), selB = dbSelect("sb", params.get("b") || dbb);
+  const selT = h("select", { id: "st", "aria-label": "Таблица" }, tabs.map(x => h("option", { value: x.name, selected: x.name === (params.get("table") || "customers") }, x.name + (x.comment ? " — " + x.comment : ""))));
+  const idIn = h("input", { type: "number", placeholder: "№ записи", value: params.get("id") || "", style: "width:130px" });
+  let onlyPii = true; const out = h("div", null);
+  const nav = id => go(`/compare?table=${encodeURIComponent(selT.value)}&id=${id}&a=${selA.value}&b=${selB.value}`);
+  const form = h("form", { class: "row", onsubmit: e => { e.preventDefault(); if (idIn.value) nav(idIn.value); } },
+    "Исходная", selA, "Сравнить с", selB, "Таблица", selT, idIn, h("button", { class: "btn primary", type: "submit" }, "Показать"),
+    h("button", { class: "btn", type: "button", onclick: async () => { try { nav((await api("random-id", { db: selA.value, name: selT.value })).id); } catch (e) { out.put(errorBox(e)); } } }, "Случайная запись"));
+  mount(t, h("h1", null, "Сравнение записи в двух базах"), h("p", { class: "lead" }, "Одна и та же запись (по номеру) в исходной и замаскированной базе. Красным отмечены колонки с ПДн, значения которых не изменились — возможная утечка."), form, out);
+  if (!params.get("id")) { out.put(h("div", { class: "empty" }, "Укажите номер записи или нажмите «Случайная запись».")); return; }
+  out.put(loading());
+  const d = await api("compare", { a: params.get("a") || da, b: params.get("b") || dbb, table: params.get("table") || "customers", id: params.get("id") });
+  if (stale(t)) return;
+  const cols = d.columns, aN = connOf(params.get("a") || da).label, bN = connOf(params.get("b") || dbb).label;
+  const kc = k => kindOf(k) === "masked" ? "ksafe" : "kraw", aK = kc(params.get("a") || da), bK = kc(params.get("b") || dbb);
+  const norm = v => v === null || v === undefined ? "∅" : typeof v === "object" ? JSON.stringify(v) : String(v);
+  const st = cols.map(c => ({ c, ch: d.a && d.b ? norm(d.a[c.name]) !== norm(d.b[c.name]) : null }));
+  const piiCols = st.filter(x => x.c.pii && d.a && d.a[x.c.name] != null);
+  const changed = piiCols.filter(x => x.ch).length, same = piiCols.length - changed;
+  function draw() {
+    const vis = st.filter(x => !onlyPii || x.c.pii);
+    out.put(
+      h("div", { class: "tiles" },
+        h("div", { class: "tile" }, h("b", null, piiCols.length), "колонок с ПДн в записи"),
+        h("div", { class: "tile good" }, h("b", null, changed), "изменено"),
+        h("div", { class: "tile " + (same ? "badt" : "") }, h("b", null, same), "не изменено")),
+      h("div", { class: "row" }, h("label", null, h("input", { type: "checkbox", checked: onlyPii, onchange: e => { onlyPii = e.target.checked; draw(); } }), " Только колонки с ПДн")),
+      h("div", { class: "panel" }, h("div", { class: "tw" }, h("table", { class: "dt diff" },
+        h("thead", null, h("tr", null, h("th", null, "Поле"), h("th", null, aN), h("th", null, bN), h("th", null, "Результат"))),
+        h("tbody", null, vis.map(({ c, ch }) => {
+          const cell = (row, err, kcls) => h("td", { class: c.pii ? kcls : "" }, row ? valueNode(row[c.name], c, d.table, true) : h("span", { class: "nil" }, err || "—"));
+          const res = ch === null ? "" : c.pii ? (ch ? h("span", { class: "chip safe" }, "изменено") : (d.a[c.name] == null ? h("span", { class: "chip" }, "пусто") : h("span", { class: "chip raw" }, "не изменено"))) : (ch ? h("span", { class: "chip warn" }, "изменено") : "");
+          return h("tr", null, h("td", null, label(c.name), h("div", { class: "muted mono", style: "font-size:11.5px" }, c.name)), cell(d.a, d.a_error, aK), cell(d.b, d.b_error, bK), h("td", { class: "s" }, res));
+        }))))));
+  }
+  draw();
+};
+
+/* диагностика маскирования */
+const SEV = { crit: ["Критично", "raw"], warn: ["Настроить", "warn"], info: ["Заметка", ""], ok: ["В порядке", "safe"] };
+const RANK = { crit: 0, warn: 1, info: 2, ok: 3 };
+const worstSev = r => r.issues.length ? r.issues.reduce((m, i) => RANK[i.sev] < RANK[m] ? i.sev : m, "info") : "ok";
+let REPORT = null, FILT = { status: "attention", issue: "", q: "" };
+
+function metricLines(r) {
+  const m = r.metrics, L = [`Изменено: ${r.changed} из ${r.compared}`];
+  if (r.nulled) L.push(`Заменено на NULL: ${r.nulled}`);
+  if (m.shape_pct != null) L.push(`Формат сохранён у ${m.shape_pct}% изменённых значений`);
+  if (m.valid_a != null) L.push(`Контрольная сумма верна: исходные ${m.valid_a}% → после маскирования ${m.valid_b}%`);
+  if (m.distinct_a != null) L.push(`Уникальных значений: ${m.distinct_a}% → ${m.distinct_b}%`);
+  if (m.kept_avg != null) L.push(`Совпадающих с исходным символов: в среднем ${m.kept_avg} из ${m.len_avg}`);
+  for (const [k, v] of Object.entries(m.tokens || {})) L.push(`В тексте «${k}»: осталось исходных ${v[1]} из ${v[0]}`);
+  return L;
+}
+function exportCsv(rows, info) {
+  const esc = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const head = ["Таблица", "Колонка", "Категория", "Статус", "Изменено, %", "Замечания", "Что сделать", "Рекомендуемый алгоритм"];
+  const lines = [head.map(esc).join(";")].concat(rows.map(r => [r.table, r.column, r.category, SEV[r.sev][0], r.pct ?? "",
+    r.issues.map(i => info[i.code].title + (i.detail ? " (" + i.detail + ")" : "")).join("; "),
+    r.issues.map(i => info[i.code].advice).join(" "), r.issues.length ? r.algo : ""].map(esc).join(";")));
+  const a = h("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" })), download: "masking-diagnostics.csv" });
+  document.body.append(a); a.click(); a.remove();
+}
+PAGES.report = async t => {
+  const [da, dbb] = defaultAB();
+  const selA = dbSelect("ra", REPORT?.a || da), selB = dbSelect("rb", REPORT?.b || dbb);
+  const selN = h("select", { "aria-label": "Размер выборки" }, [25, 50, 100, 200].map(n => h("option", { value: n, selected: n === (REPORT?.n || 50) }, n + " записей")));
+  const out = h("div", null), openRows = new Set();
+  const run = h("button", { class: "btn primary", onclick: async () => {
+    run.disabled = true; out.put(loading("Сравниваю выборку записей в двух базах: проверяю замену, формат, контрольные суммы, тексты…"));
+    try { const d = await api("masking-report", { a: selA.value, b: selB.value, n: selN.value }); if (stale(t)) return;
+      REPORT = { ...d, a: selA.value, b: selB.value, n: +selN.value }; FILT = { status: "attention", issue: "", q: "" }; openRows.clear(); draw(); }
+    catch (e) { if (!stale(t)) out.put(errorBox(e)); } finally { run.disabled = false; } } }, "Запустить диагностику");
+
+  function detail(r, info) {
+    const adv = r.issues.filter(i => i.code !== "NODATA");
+    return h("div", { class: "dgrid" },
+      h("div", null, h("h3", null, "Примеры значений"),
+        h("table", { class: "dt" }, h("thead", null, h("tr", null, h("th", null, "До"), h("th", null, "После"))),
+          h("tbody", null, r.examples.map(([x, y]) => h("tr", null, h("td", { class: "kraw" }, x ?? "—"), h("td", { class: "ksafe" }, y ?? h("span", { class: "nil" }, "NULL")))))),
+        h("h3", null, "Измерения"), h("ul", { class: "ml" }, metricLines(r).map(x => h("li", null, x)))),
+      h("div", null, h("h3", null, "Что донастроить"),
+        adv.length ? h("ul", { class: "ml" }, adv.map(i => h("li", null, h("b", null, info[i.code].title), i.detail ? ` — ${i.detail}. ` : ". ", info[i.code].advice))) : h("p", { class: "muted" }, "Замечаний нет."),
+        h("h3", null, "Рекомендуемый алгоритм для «" + r.category + "»"), h("p", null, r.algo)));
+  }
+
+  function draw() {
+    if (!REPORT) { out.put(h("div", { class: "empty" }, "Выберите базы и запустите диагностику.")); return; }
+    const info = REPORT.issue_info;
+    const rows = REPORT.rows.map(r => ({ ...r, sev: worstSev(r), pct: r.compared ? Math.round(100 * r.changed / r.compared) : null }));
+    const main = rows.filter(r => !r.extra), extras = rows.filter(r => r.extra);
+    const cnt = k => main.filter(r => r.sev === k).length, ok = cnt("ok"), crit = cnt("crit"), warn = cnt("warn"), note = cnt("info");
+    const groups = Object.keys(info).map(code => {
+      const list = rows.filter(r => r.issues.some(i => i.code === code));
+      const rank = Math.min(...list.flatMap(r => r.issues.filter(i => i.code === code).map(i => RANK[i.sev])), 9);
+      return { code, list, rank };
+    }).filter(g => g.list.length && g.code !== "NODATA").sort((x, y) => x.rank - y.rank || y.list.length - x.list.length);
+    const vis = rows.filter(r => (FILT.status === "" || (FILT.status === "attention" ? RANK[r.sev] <= 1 : FILT.status === "crit" ? r.sev === "crit" : r.sev === "ok"))
+      && (!FILT.issue || r.issues.some(i => i.code === FILT.issue)) && (!FILT.q || (r.table + "." + r.column).includes(FILT.q.toLowerCase())))
+      .sort((x, y) => RANK[x.sev] - RANK[y.sev] || x.table.localeCompare(y.table));
+    const sel = (opts, val, on, label) => h("select", { "aria-label": label, onchange: e => on(e.target.value) }, opts.map(([v, n]) => h("option", { value: v, selected: v === val }, n)));
+    const body = h("tbody", null);
+    for (const r of vis) {
+      const key = r.table + "." + r.column, isOpen = openRows.has(key), [sl, sc] = SEV[r.sev];
+      const tr = h("tr", { class: "click", onclick: () => { openRows.has(key) ? openRows.delete(key) : openRows.add(key); draw(); } },
+        h("td", null, h("span", { class: "muted" }, isOpen ? "▾ " : "▸ "), h("span", { class: "mono" }, key), r.extra ? h("span", { class: "chip", style: "margin-left:8px" }, "вне каталога") : null),
+        h("td", null, h("span", { class: "chip" }, r.category)),
+        h("td", null, h("span", { class: "chip " + sc }, sl)),
+        h("td", { style: "min-width:140px" }, r.pct === null ? h("span", { class: "nil" }, "нет данных") : h("div", null, h("div", { class: "bar " + (r.pct === 100 ? "" : r.pct === 0 ? "none" : "part") }, h("i", { style: `width:${r.pct}%` })), `${r.pct}% (${r.changed} из ${r.compared})`)),
+        h("td", null, r.issues.length ? r.issues.map(i => h("span", { class: "chip " + SEV[i.sev][1], style: "margin:0 4px 4px 0", title: info[i.code].advice }, info[i.code].title)) : h("span", { class: "nil" }, "—")));
+      body.append(tr);
+      if (isOpen) body.append(h("tr", { class: "detail" }, h("td", { colspan: 5 }, detail(r, info))));
+    }
+    const cons = REPORT.consistency || [];
+    out.put(
+      h("div", { class: "tiles" },
+        h("div", { class: "tile" }, h("b", null, main.length), "колонок с ПДн проверено"),
+        h("div", { class: "tile good" }, h("b", null, ok), "в порядке"),
+        h("div", { class: "tile " + (warn ? "mid" : "") }, h("b", null, warn), "нужно настроить"),
+        h("div", { class: "tile " + (crit ? "badt" : "") }, h("b", null, crit), "критично: ПДн остались"),
+        note ? h("div", { class: "tile" }, h("b", null, note), "только заметки") : null),
+      REPORT.errors.length ? h("div", { class: "banner" }, h("b", null, "Не проверены таблицы: "), REPORT.errors.map(e => `${e.table} (${e.error})`).join("; ")) : null,
+      h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "План доработок алгоритмов"), h("span", { class: "muted" }, "нажмите на пункт, чтобы отфильтровать колонки")),
+        groups.length ? h("div", { class: "plan" }, groups.map(g => {
+          const [sl, sc] = SEV[Object.keys(RANK).find(k => RANK[k] === g.rank)];
+          return h("button", { class: "plan-item" + (FILT.issue === g.code ? " on" : ""), onclick: () => { FILT.issue = FILT.issue === g.code ? "" : g.code; FILT.status = ""; draw(); } },
+            h("div", null, h("span", { class: "chip " + sc }, sl), " ", h("b", null, info[g.code].title), h("span", { class: "muted" }, ` · колонок: ${g.list.length}`)),
+            h("p", null, info[g.code].advice),
+            h("div", { class: "muted mono", style: "font-size:12px" }, g.list.slice(0, 5).map(r => r.table + "." + r.column).join(", ") + (g.list.length > 5 ? ` и ещё ${g.list.length - 5}` : "")));
+        })) : h("div", { class: "pad" }, h("span", { class: "chip safe" }, "Замечаний нет"), " Все проверенные колонки замаскированы корректно.")),
+      cons.length ? h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Согласованность между таблицами")), cons.map(c => {
+        const bad = c.base_bad === 0 && c.masked_bad > 0;
+        return h("div", { class: "pad", style: "border-top:1px solid var(--line2)" },
+          h("div", null, h("span", { class: "chip " + (bad ? "raw" : "safe") }, bad ? "Нарушена" : "В порядке"), " ", h("b", null, c.title), h("span", { class: "muted" }, ` (${c.child} ↔ ${c.parent})`)),
+          h("p", { class: "muted", style: "margin:6px 0" }, `В исходной базе несовпадений: ${c.base_bad} из ${c.base_checked}. После маскирования: ${c.masked_bad} из ${c.masked_checked}.`),
+          bad ? h("p", { style: "margin:0 0 6px" }, "Одно и то же значение маскируется по-разному в разных таблицах. Используйте детерминированный алгоритм с одним ключом для всех колонок с этим типом данных.") : null,
+          c.examples.length ? h("table", { class: "dt" }, h("thead", null, h("tr", null, h("th", null, "Значение в родительской таблице"), h("th", null, "Значение в дочерней"))),
+            h("tbody", null, c.examples.map(([x, y]) => h("tr", null, h("td", { class: "ksafe" }, x), h("td", { class: "ksafe" }, y))))) : null);
+      })) : null,
+      h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "ПДн вне каталога"), extras.length ? h("span", { class: "chip raw" }, `найдено в колонках: ${extras.length}`) : h("span", { class: "chip safe" }, "не найдено")),
+        h("div", { class: "pad muted" }, extras.length ? `Проверено текстовых колонок вне каталога: ${REPORT.extra_checked}. Здесь остались исходные телефоны, e-mail, паспорта и другие ПДн — добавьте эти колонки в правила маскирования.` : `Проверено текстовых колонок вне каталога: ${REPORT.extra_checked}. Исходных ПДн в них не осталось.`),
+        extras.length ? h("div", { class: "tw" }, h("table", { class: "dt" }, h("thead", null, h("tr", null, h("th", null, "Колонка"), h("th", null, "Что осталось"), h("th", null, "Пример"))),
+          h("tbody", null, extras.map(r => h("tr", null, h("td", { class: "mono" }, r.table + "." + r.column),
+            h("td", null, Object.entries(r.metrics.tokens || {}).filter(([, v]) => v[1]).map(([k, v]) => h("span", { class: "chip raw", style: "margin-right:4px" }, `${k}: ${v[1]}`))),
+            h("td", { class: "kraw" }, r.examples[0] ? r.examples[0][1] : "—")))))) : null),
+      h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Колонки"), h("span", { class: "muted" }, `выборка: ${REPORT.n} записей на таблицу`)),
+        h("div", { class: "pad row", style: "margin:0" },
+          sel([["attention", "Требуют внимания"], ["crit", "Только критичные"], ["ok", "В порядке"], ["", "Все"]], FILT.status, v => { FILT.status = v; draw(); }, "Статус"),
+          sel([["", "Любое замечание"], ...Object.keys(info).map(k => [k, info[k].title])], FILT.issue, v => { FILT.issue = v; draw(); }, "Замечание"),
+          h("input", { type: "search", placeholder: "таблица.колонка", value: FILT.q, oninput: e => { FILT.q = e.target.value; clearTimeout(draw.tm); draw.tm = setTimeout(() => { draw(); const i = $("input[type=search]", out); i && (i.focus(), i.setSelectionRange(99, 99)); }, 250); } }),
+          h("span", { class: "muted" }, `показано ${vis.length} из ${rows.length}`),
+          h("button", { class: "btn", style: "margin-left:auto", onclick: () => exportCsv(rows.filter(r => r.issues.length), info) }, "Скачать CSV с замечаниями")),
+        vis.length ? h("div", { class: "tw" }, h("table", { class: "dt" },
+          h("thead", null, h("tr", null, ["Колонка", "Категория ПДн", "Статус", "Изменено", "Замечания"].map(x => h("th", null, x)))), body)) : h("div", { class: "empty" }, "Нет колонок с такими условиями.")));
+  }
+  mount(t, h("h1", null, "Диагностика маскирования"),
+    h("p", { class: "lead" }, "Сравнивает случайную выборку записей в двух базах и показывает, что замаскировано, что нет и какой алгоритм нужно донастроить. Проверяются: замена значений, формат, контрольные суммы, повторы, остатки ПДн в тексте и согласованность между таблицами."),
+    h("div", { class: "row" }, "Исходная", selA, "Замаскированная", selB, selN, run), out);
+  draw();
+};
+
+/* ---------- тематическая навигация и переключение пары БД ---------- */
+S.themes = [];
+S.theme = null;
+S.themeInfo = null;
+S.entities = [];
+S.relationships = [];
+S.lists = {};
+
+const NAV = [];
+function drawNav(active) {
+  const entityLinks = S.entities.map(item => [`entities/${item.key}`, item.label]);
+  const groups = [
+    ["Обзор", [["overview", "Подключения"]]],
+    ["Сущности", entityLinks],
+    ["Данные", [["tables", "Таблицы"], ["compare", "Сравнение записей"]]],
+  ];
+  $("#nav").put(...groups.flatMap(([group, links]) => [
+    h("h3", null, group),
+    ...links.map(([route, title]) => h("a", { href: "#/" + route, class: active === route ? "on" : "" }, title)),
+  ]));
+}
+
+function drawSwitch() {
+  if (!S.themes.length || !S.theme) return;
+  const themePicker = h("select", { "aria-label": "Тематика", onchange: e => setTheme(e.target.value) },
+    S.themes.map(theme => h("option", { value: theme.key, selected: theme.key === S.theme }, theme.label)));
+  const sideButtons = S.conns.map(connection => {
+    const status = S.pings[connection.key];
+    const off = status && !status.ok;
+    return h("button", {
+      class: "seg" + (off ? " off" : ""),
+      "data-kind": connection.kind,
+      "aria-pressed": connection.key === S.db,
+      disabled: off,
+      title: off ? "База недоступна: " + status.error : connection.dialect,
+      onclick: () => setDb(connection.key),
+    }, h("i", { class: "dot" }), h("span", null,
+      h("b", null, connection.label), h("small", null, off ? "недоступна" : connection.dialect)));
+  });
+  $("#switch").put(themePicker, ...sideButtons);
+  const connection = connOf(S.db) || { kind: "original", label: "Исходная", dialect: "" };
+  const status = S.pings[S.db];
+  document.body.dataset.kind = connection.kind;
+  const retry = Object.values(S.pings).some(item => !item?.ok)
+    ? h("button", { class: "btn", type: "button", onclick: retryThemeConnections }, "Повторить") : null;
+  $("#dbinfo").put(status && status.ok ? `${connection.dialect} · подключена` : status ? status.error : "", retry);
+  $("#modebar").put(
+    h("span", null, "Тема «", h("b", null, S.themeInfo.label), "», открыта база «", h("b", null, connection.label), "»: ",
+      connection.kind === "masked" ? "данные замаскированы" : "исходные данные"),
+    h("span", { class: "legend" }, h("i", { class: "sw" }), "колонки с ПДн",
+      h("span", null, "· переключить сторону: "), h("kbd", null, "M")));
+  const brand = $(".brand b");
+  if (brand) brand.textContent = S.themeInfo.label;
+  document.title = `${S.themeInfo.label} — просмотр данных`;
+  setHdr();
+}
+
+function setHdr() {
+  document.documentElement.style.setProperty("--hdr", Math.round($("#modebar").getBoundingClientRect().bottom) + "px");
+}
+addEventListener("resize", setHdr);
+
+async function loadTheme(themeKey, preferredSide) {
+  const themeInfo = S.themes.find(theme => theme.key === themeKey);
+  if (!themeInfo) throw new Error("Неизвестная тематика");
+  const [connections, entities, relationships] = await Promise.all([
+    api("connections", { theme: themeKey }),
+    api("entities", { theme: themeKey }),
+    api("relationships", { theme: themeKey }),
+  ]);
+  S.theme = themeKey;
+  S.themeInfo = themeInfo;
+  S.entities = entities;
+  S.relationships = relationships;
+  S.conns = connections.connections.map(item => ({
+    key: item.side,
+    kind: item.side,
+    label: item.side === "original" ? "Исходная" : "Замаскированная",
+    dialect: item.dialect,
+    dbname: item.dialect,
+    description: themeInfo.label,
+  }));
+  S.pings = Object.fromEntries(connections.connections.map(item => [item.side, item]));
+  const savedSide = preferredSide || localStorage.getItem("autoprom.db");
+  S.db = S.conns.some(item => item.key === savedSide) ? savedSide : "original";
+  localStorage.setItem("autoprom.theme", themeKey);
+  localStorage.setItem("autoprom.db", S.db);
+}
+
+async function setTheme(themeKey) {
+  if (themeKey === S.theme) return;
+  const picker = $("#switch select");
+  try {
+    await loadTheme(themeKey, "original");
+    drawSwitch();
+    go("/overview");
+    if (location.hash === "#/overview") render();
+  } catch (error) {
+    if (picker) picker.value = S.theme;
+    $("#view").put(errorBox(error));
+  }
+}
+
+async function retryThemeConnections() {
+  try {
+    await loadTheme(S.theme, S.db);
+    drawSwitch();
+    render();
+  } catch (error) { $("#dbinfo").put(errorBox(error)); }
+}
+
+async function setDb(key) {
+  if (key === S.db || !S.conns.some(connection => connection.key === key) || !S.pings[key]?.ok) return;
+  S.db = key;
+  localStorage.setItem("autoprom.db", key);
+  drawSwitch();
+  render();
+}
+
+async function loadDb() { S.dicts = {}; }
+
+const parseHash = () => {
+  const [path, query] = location.hash.slice(1).split("?");
+  return { parts: path.split("/").filter(Boolean).map(decodeURIComponent), params: new URLSearchParams(query || "") };
+};
+const keyParam = value => encodeURIComponent(JSON.stringify(Array.isArray(value) ? value : [value]));
+function navigateRecord(table, row) {
+  const entity = S.entities.find(item => item.table_name === table);
+  const key = [row.id];
+  if (entity) go(`/record/${encodeURIComponent(entity.key)}?key=${keyParam(key)}`);
+  else go(`/table-record/${encodeURIComponent(table)}?key=${keyParam(key)}`);
+}
+
+function relatedSection(t, relation, direction, record) {
+  const relationTable = direction === "source-to-target" ? relation.target_table : relation.source_table;
+  const sourceColumns = direction === "source-to-target" ? relation.source_columns : relation.target_columns;
+  const values = sourceColumns.map(column => record.values[column]);
+  const title = relation.label + (direction === "source-to-target" ? " →" : " ←");
+  const content = h("div", { class: "pad" }, loading());
+  const details = h("details", { class: "sec" }, h("summary", null, title, h("span", { class: "count" }, "…")), content);
+  let loaded = false, rows = [], cursor = null;
+  async function loadMore(reset = false) {
+    if (loaded && !reset) return;
+    loaded = true;
+    if (relation.optional && values.some(value => value === null || value === undefined)) {
+      content.put(h("div", { class: "empty" }, "Для этой записи связанного значения нет."));
+      details.querySelector(".count").textContent = "0";
+      return;
+    }
+    content.put(loading());
+    try {
+      const page = await api("related", {
+        theme: S.theme, side: S.db, relationship: relation.key, direction,
+        key: JSON.stringify(values), after: reset || !cursor ? undefined : JSON.stringify(cursor), limit: 25,
+      });
+      if (stale(t)) return;
+      rows = reset ? page.rows : rows.concat(page.rows);
+      cursor = page.next;
+      const more = cursor ? h("button", { class: "btn", type: "button", onclick: () => loadMore(false) }, "Ещё") : null;
+      content.put(dataTable({ columns: page.columns, rows, table: relationTable, labels: true,
+        onRow: row => navigateRecord(relationTable, row), empty: "Связанных записей нет." }), more);
+      details.querySelector(".count").textContent = String(rows.length);
+    } catch (error) {
+      if (!stale(t)) content.put(errorBox(error), h("button", { class: "btn", type: "button", onclick: () => loadMore(true) }, "Повторить"));
+    }
+  }
+  details.addEventListener("toggle", () => { if (details.open && !loaded) loadMore(true); });
+  return details;
+}
+
+async function openEntity(t, entityKey, key) {
+  const entity = S.entities.find(item => item.key === entityKey);
+  if (!entity) throw new Error("Сущность не найдена в выбранной теме");
+  const body = h("div", { class: "dbody" }, loading());
+  const keyArray = Array.isArray(key) ? key : [key];
+  openDrawer({ title: `${entity.label} №${keyArray.join(" / ")}`, sub: "Карточка записи", body, onClose: () => go(`/entities/${entityKey}`) });
+  try {
+    const record = await api("entity-record", { theme: S.theme, side: S.db, entity: entityKey, key: JSON.stringify(keyArray) });
+    if (stale(t)) return;
+    const relations = S.relationships.filter(relation => relation.source_table === record.table || relation.target_table === record.table);
+    const sections = relations.flatMap(relation => {
+      const directions = [];
+      if (relation.source_table === record.table) directions.push("source-to-target");
+      if (relation.target_table === record.table) directions.push("target-to-source");
+      return directions.map(direction => relatedSection(t, relation, direction, record));
+    });
+    const compareButton = h("button", { class: "btn", type: "button", onclick: () => go(`/compare?entity=${encodeURIComponent(entityKey)}&key=${keyParam(keyArray)}`) }, "Сравнить стороны");
+    body.put(kvGrid(record.columns, record.values, record.table), h("div", { class: "row" }, compareButton), ...sections);
+  } catch (error) {
+    if (!stale(t)) body.put(errorBox(error));
+  }
+}
+
+async function openTableRecord(t, table, key) {
+  const keyArray = Array.isArray(key) ? key : [key];
+  const body = h("div", { class: "dbody" }, loading());
+  openDrawer({ title: `${table} №${keyArray.join(" / ")}`, sub: "Запись таблицы", body, onClose: () => go(`/tables/${encodeURIComponent(table)}`) });
+  try {
+    const record = await api("table-record", { theme: S.theme, side: S.db, table, key: JSON.stringify(keyArray) });
+    if (stale(t)) return;
+    const relations = S.relationships.filter(relation => relation.source_table === table || relation.target_table === table);
+    const sections = relations.flatMap(relation => {
+      const directions = [];
+      if (relation.source_table === table) directions.push("source-to-target");
+      if (relation.target_table === table) directions.push("target-to-source");
+      return directions.map(direction => relatedSection(t, relation, direction, record));
+    });
+    const compareButton = h("button", { class: "btn", type: "button", onclick: () => go(`/compare?table=${encodeURIComponent(table)}&key=${keyParam(keyArray)}`) }, "Сравнить стороны");
+    body.put(kvGrid(record.columns, record.values, record.table), h("div", { class: "row" }, compareButton), ...sections);
+  } catch (error) {
+    if (!stale(t)) body.put(errorBox(error));
+  }
+}
+
+async function pageEntities(t, entityKey) {
+  const entity = S.entities.find(item => item.key === entityKey);
+  if (!entity) throw new Error("Выберите сущность из списка темы");
+  const stateKey = S.theme + ":" + entityKey;
+  const state = S.lists[stateKey] ||= { query: "", cursors: [null], page: 0 };
+  const box = h("div", { class: "panel" }), pager = h("div", { class: "pager" });
+  const input = h("input", { type: "search", placeholder: "Поиск по " + entity.label.toLowerCase(), value: state.query, "aria-label": "Поиск по " + entity.label });
+  const form = h("form", { class: "row", onsubmit: event => { event.preventDefault(); state.query = input.value.trim(); state.cursors = [null]; state.page = 0; load(); } },
+    input, h("button", { class: "btn primary", type: "submit" }, "Найти"),
+    h("button", { class: "btn", type: "button", onclick: () => { input.value = ""; state.query = ""; state.cursors = [null]; state.page = 0; load(); } }, "Сбросить"));
+  mount(t, h("h1", null, entity.label), h("p", { class: "lead" }, "Выберите запись, чтобы открыть карточку и связанные данные."), form, box, pager);
+  async function load() {
+    box.put(loading());
+    try {
+      const page = await api("entity-rows", { theme: S.theme, side: S.db, entity: entityKey, q: state.query,
+        after: state.cursors[state.page] ? JSON.stringify(state.cursors[state.page]) : undefined, limit: 25 });
+      if (stale(t)) return;
+      box.put(dataTable({ columns: page.columns, rows: page.rows, table: page.table, labels: true,
+        onRow: row => navigateRecord(page.table, row), empty: state.query ? `По запросу «${state.query}» ничего не найдено.` : "Записей нет." }));
+      pager.put(
+        h("button", { class: "btn", disabled: state.page === 0, onclick: () => { state.page--; load(); } }, "← Назад"),
+        h("span", { class: "muted" }, "Страница " + (state.page + 1)),
+        h("button", { class: "btn", disabled: !page.next, onclick: () => { state.cursors[state.page + 1] = page.next; state.page++; load(); } }, "Дальше →"));
+    } catch (error) { if (!stale(t)) box.put(errorBox(error), h("button", { class: "btn", type: "button", onclick: load }, "Повторить")); }
+  }
+  load();
+}
+
+async function pageTables(t, selectedTable) {
+  const listBox = h("div", { class: "tlist" }), right = h("div", null);
+  const search = h("input", { type: "search", placeholder: "Найти таблицу", "aria-label": "Найти таблицу" });
+  const filterBox = h("div", { class: "panel" }, search, listBox);
+  let tables = [], current = selectedTable || null, filter = "", cursorStack = [null], pageIndex = 0, jump = "";
+  function drawList() {
+    listBox.put(...tables.filter(item => item.name.toLowerCase().includes(filter) || (item.comment || "").toLowerCase().includes(filter)).map(item =>
+      h("button", { class: item.name === current ? "on" : "", disabled: !item.available, title: item.available ? (item.comment || "") : "Таблица отсутствует в этой базе",
+        onclick: () => { if (item.available) go("/tables/" + encodeURIComponent(item.name)); } },
+      item.name, h("small", null, item.available ? (item.rows == null ? "" : fmtNum(item.rows)) : "отсутствует"))));
+  }
+  async function drawTable() {
+    if (!current) { right.put(h("div", { class: "empty" }, "Выберите таблицу")); return; }
+    right.put(loading());
+    try {
+      const page = await api("table-page", { theme: S.theme, side: S.db, table: current,
+        after: cursorStack[pageIndex] ? JSON.stringify(cursorStack[pageIndex]) : undefined, limit: 25 });
+      if (stale(t)) return;
+      const jumpInput = h("input", { type: "search", placeholder: "Перейти к ключу", value: jump, "aria-label": "Ключ записи" });
+      const jumpForm = h("form", { class: "row", onsubmit: async event => {
+        event.preventDefault(); jump = jumpInput.value.trim();
+        try {
+          const record = await api("table-record", { theme: S.theme, side: S.db, table: current, key: JSON.stringify([/^\d+$/.test(jump) ? Number(jump) : jump]) });
+          openTableRecord(t, current, record.key);
+        } catch (error) { right.put(errorBox(error), h("button", { class: "btn", type: "button", onclick: drawTable }, "Повторить")); }
+      } }, jumpInput, h("button", { class: "btn", type: "submit" }, "Перейти"));
+      right.put(h("h2", null, current), jumpForm,
+        h("div", { class: "panel" }, dataTable({ columns: page.columns, rows: page.rows, table: current, labels: true, onRow: row => navigateRecord(current, row) })),
+        h("div", { class: "pager" },
+          h("button", { class: "btn", disabled: pageIndex === 0, onclick: () => { pageIndex--; drawTable(); } }, "← Назад"),
+          h("span", { class: "muted" }, `Страница ${pageIndex + 1}`),
+          h("button", { class: "btn", disabled: !page.next, onclick: () => { cursorStack[pageIndex + 1] = page.next; pageIndex++; drawTable(); } }, "Дальше →")));
+    } catch (error) { if (!stale(t)) right.put(errorBox(error), h("button", { class: "btn", type: "button", onclick: drawTable }, "Повторить")); }
+  }
+  search.addEventListener("input", event => { filter = event.target.value.toLowerCase(); drawList(); });
+  mount(t, h("h1", null, "Таблицы · " + S.themeInfo.label), h("p", { class: "lead" }, "Постраничный просмотр сгенерированных таблиц. Строки доступны только для чтения."),
+    h("div", { class: "split" }, filterBox, right));
+  try {
+    tables = await api("tables", { theme: S.theme, side: S.db });
+    if (stale(t)) return;
+    drawList();
+    if (!current || !tables.some(item => item.name === current && item.available)) current = tables.find(item => item.available)?.name || null;
+    drawList(); drawTable();
+  } catch (error) { right.put(errorBox(error), h("button", { class: "btn", type: "button", onclick: () => pageTables(t, current) }, "Повторить")); }
+}
+
+async function pageCompare(t, params) {
+  const tableItems = await api("tables", { theme: S.theme, side: S.db });
+  if (stale(t)) return;
+  const choices = [
+    ...S.entities.map(item => ({ value: "entity:" + item.key, label: item.label })),
+    ...tableItems.map(item => ({ value: "table:" + item.name, label: "Таблица · " + item.name, disabled: !item.available })),
+  ];
+  const selector = h("select", { "aria-label": "Сущность или таблица" }, choices.map(item =>
+    h("option", { value: item.value, selected: item.value === (params.get("entity") ? "entity:" + params.get("entity") : params.get("table") ? "table:" + params.get("table") : choices[0]?.value), disabled: item.disabled }, item.label)));
+  const rawKey = params.get("key") || "";
+  let displayKey = rawKey;
+  try { const parsed = JSON.parse(rawKey); if (Array.isArray(parsed) && parsed.length === 1) displayKey = String(parsed[0]); } catch { /* ключ вводится как обычная строка */ }
+  const input = h("input", { type: "search", placeholder: "Ключ записи", "aria-label": "Ключ записи", value: displayKey });
+  const output = h("div", null);
+  const form = h("form", { class: "row", onsubmit: event => {
+    event.preventDefault();
+    const raw = input.value.trim();
+    if (!raw) { output.put(h("div", { class: "empty" }, "Укажите ключ записи для сравнения.")); return; }
+    const [kind, name] = selector.value.split(":", 2);
+    const key = /^-?\d+$/.test(raw) ? Number(raw) : raw;
+    const field = kind === "entity" ? "entity" : "table";
+    go(`/compare?${field}=${encodeURIComponent(name)}&key=${keyParam(key)}`);
+  } }, selector, input, h("button", { class: "btn primary", type: "submit" }, "Сравнить"));
+  mount(t, h("h1", null, "Сравнение исходной и замаскированной записи"),
+    h("p", { class: "lead" }, "Записи сопоставляются по сохранённому ключу. Различия видны по полям."), form, output);
+  const entity = params.get("entity"), table = params.get("table");
+  if (!rawKey || (!entity && !table)) { output.put(h("div", { class: "empty" }, "Выберите сущность или таблицу и введите ключ либо откройте сравнение из карточки записи.")); return; }
+  output.put(loading());
+  try {
+    const key = JSON.parse(rawKey);
+    const result = await api("compare", { theme: S.theme, entity, table, key: JSON.stringify(Array.isArray(key) ? key : [key]) });
+    if (stale(t)) return;
+    if (result.status === "incompatible") {
+      output.put(errorBox(new Error("Схема или ключи исходной и замаскированной таблицы несовместимы.")));
+      return;
+    }
+    if (Object.keys(result.errors || {}).length) output.append(h("div", { class: "banner" }, "Часть данных недоступна: ", Object.entries(result.errors).map(([side, error]) => `${side}: ${error}`).join(" · ")));
+    const columns = result.original?.columns || result.masked?.columns || [];
+    const changed = new Set(result.changed_columns || []);
+    if (result.missing) output.append(h("div", { class: "banner" }, `Запись отсутствует в базе: ${result.missing === "original" ? "исходной" : "замаскированной"}.`));
+    const bothSides = Boolean(result.original && result.masked);
+    const rows = columns.map(column => h("tr", null,
+      h("td", { class: column.pii ? "pii" : "" }, label(column.name)),
+      h("td", { class: column.pii ? "kraw" : "" }, result.original ? valueNode(result.original.values[column.name], column, result.table, true) : h("span", { class: "nil" }, result.errors?.original || "Запись отсутствует")),
+      h("td", { class: column.pii ? "ksafe" : "" }, result.masked ? valueNode(result.masked.values[column.name], column, result.table, true) : h("span", { class: "nil" }, result.errors?.masked || "Запись отсутствует")),
+      h("td", null, !bothSides ? h("span", { class: "nil" }, "нет сравнения") : changed.has(column.name) ? h("span", { class: "chip warn" }, "изменено") : h("span", { class: "chip safe" }, "совпадает"))));
+    if (!rows.length) output.append(h("div", { class: "empty" }, "На обеих сторонах запись не найдена."));
+    output.append(h("div", { class: "panel" }, h("div", { class: "tw" }, h("table", { class: "dt diff" },
+      h("thead", null, h("tr", null, h("th", null, "Поле"), h("th", null, connOf("original").label), h("th", null, connOf("masked").label), h("th", null, "Результат"))),
+      h("tbody", null, rows)))));
+  } catch (error) { if (!stale(t)) output.put(errorBox(error), h("button", { class: "btn", type: "button", onclick: () => pageCompare(t, params) }, "Повторить")); }
+}
+
+PAGES.overview = async t => {
+  const statuses = S.conns.map(connection => {
+    const status = S.pings[connection.key] || {};
+    return h("div", { class: "stat" }, h("b", null, status.ok ? "Подключена" : "Недоступна"),
+      h("span", null, `${connection.label} · ${connection.dialect}`));
+  });
+  mount(t, h("h1", null, S.themeInfo.label), h("p", { class: "lead" }, S.themeInfo.description,
+    " Данные сгенерированы для проверки маскирования; интерфейс работает только на чтение."),
+    h("div", { class: "stats" }, statuses),
+    h("div", { class: "panel" }, h("div", { class: "hd" }, h("h2", null, "Начните с сущности")),
+      h("div", { class: "pad muted" }, "Выберите раздел слева, откройте запись и раскройте связанные данные. Переключатель выше меняет исходную/замаскированную сторону.")));
+};
+PAGES.entities = async (t, rest) => pageEntities(t, rest[0] || S.entities[0]?.key);
+PAGES.record = async (t, rest, params) => {
+  const key = params.get("key");
+  if (!rest[0] || !key) throw new Error("В маршруте не указана сущность или ключ записи");
+  await openEntity(t, rest[0], JSON.parse(key));
+};
+PAGES.tables = async (t, rest) => pageTables(t, rest[0] || null);
+PAGES["table-record"] = async (t, rest, params) => {
+  const key = params.get("key");
+  if (!rest[0] || !key) throw new Error("В маршруте не указана таблица или ключ записи");
+  await openTableRecord(t, rest[0], JSON.parse(key));
+};
+PAGES.compare = (t, rest, params) => pageCompare(t, params);
+
+function routeActive(parts) {
+  if (parts[0] === "entities" && parts[1]) return "entities/" + parts[1];
+  if (parts[0] === "record" && parts[1]) return "entities/" + parts[1];
+  if (parts[0] === "table-record") return "tables";
+  return parts[0] || "overview";
+}
+
+function render() {
+  const t = ++TOKEN, { parts, params } = parseHash();
+  const supported = new Set(["overview", "entities", "record", "tables", "table-record", "compare"]);
+  const page = supported.has(parts[0]) ? parts[0] : "overview";
+  drawNav(routeActive(parts));
+  closeDrawer(false);
+  $("#view").put(loading());
+  Promise.resolve(PAGES[page](t, parts.slice(1), params)).catch(error => {
+    if (!stale(t)) $("#view").put(h("h1", null, "Не удалось загрузить данные"), errorBox(error),
+      h("button", { class: "btn", type: "button", onclick: render }, "Повторить"));
+  });
+}
+
+addEventListener("hashchange", render);
+(async function boot() {
+  try {
+    S.themes = await api("themes");
+    if (!S.themes.length) throw new Error("Сервис не вернул темы БД");
+    const savedTheme = localStorage.getItem("autoprom.theme");
+    const themeKey = S.themes.some(theme => theme.key === savedTheme) ? savedTheme : S.themes[0].key;
+    await loadTheme(themeKey, localStorage.getItem("autoprom.db"));
+    drawSwitch();
+    if (!location.hash) location.hash = "#/overview";
+    else render();
+  } catch (error) { $("#view").put(errorBox(error)); }
+})();
+</script>
+</body>
+</html>
